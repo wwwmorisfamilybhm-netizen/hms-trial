@@ -1,178 +1,282 @@
 {% extends "core/pharmacy_base.html" %}
-{% block pharmacy_kicker %}Pharmacy · dispensary control{% endblock %}
+{% load static %}
+{% block page_styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pharmacy_theme.css' %}?v=pt-3"><link rel="stylesheet" href="{% static 'css/pharmacy_dashboard.css' %}?v=pd-1">{% endblock %}
+{% block body_class %}pharmacy-page pd-page{% endblock %}
+{% block heading %}{% endblock %}
 {% block operations_content %}
 {% with today_iso=today|date:"Y-m-d" %}
-<section class="ph-kpi-grid" aria-label="Today's pharmacy performance">
-  <a class="ph-kpi is-teal" href="{% url 'pharmacy_reports' %}?from={{ today_iso }}&to={{ today_iso }}">
-    <span>Gross sales today</span><strong>₹{{ metrics.gross|floatformat:2 }}</strong>
-    <small>Direct sales + dispensed prescriptions</small>
-  </a>
-  <a class="ph-kpi is-teal" href="{% url 'pharmacy_reports' %}?from={{ today_iso }}&to={{ today_iso }}">
-    <span>Net sales today</span><strong>₹{{ metrics.net|floatformat:2 }}</strong>
-    <small>After ₹{{ metrics.discounts|floatformat:2 }} discounts</small>
-  </a>
-  <a class="ph-kpi is-lime" href="{% url 'pharmacy_sales_history' %}">
-    <span>Collections</span><strong>₹{{ metrics.collections|floatformat:2 }}</strong>
-    <small>Cash, card, UPI and recorded credit</small>
-  </a>
-  <a class="ph-kpi is-amber" href="{% url 'pharmacy_queue' %}?tab=prepare">
-    <span>Pending prescriptions</span><strong>{{ metrics.pending }}</strong>
-    <small>{{ metrics.urgent }} urgent · {{ metrics.partial }} partial · {{ metrics.completed }} completed</small>
-  </a>
-  <a class="ph-kpi is-slate" href="{% url 'medicine_catalogue' %}">
-    <span>Active medicines</span><strong>{{ metrics.active_medicines }}</strong>
-    <small>{{ metrics.low }} low · {{ metrics.out }} out of stock</small>
-  </a>
-  <a class="ph-kpi is-amber" href="{% url 'pharmacy_suppliers' %}">
-    <span>Supplier balance</span><strong>₹{{ metrics.supplier_balance|floatformat:2 }}</strong>
-    <small>{{ metrics.pending_purchases }} open order{{ metrics.pending_purchases|pluralize }}</small>
-  </a>
-</section>
+<div class="pd-dash">
+<div class="pd-wrap">
 
-<div class="ph-bento">
-  <div class="ph-col">
-    <section class="ph-panel">
-      <div class="ph-panel-head">
-        <h2>Handover desk</h2>
-        <a href="{% url 'pharmacy_queue' %}?tab=ready">Open queue →</a>
+  <section class="pd-hero" aria-label="Pharmacy overview">
+    <div>
+      <p class="pd-eyebrow">Pharmacy · {% if today %}{{ today|date:"l, j M" }}{% else %}{% now "l, j M" %}{% endif %}</p>
+      <h1 class="pd-title">Good care starts <em>at the counter.</em></h1>
+      <p class="pd-lead">Every prescription handed over, every batch checked and every rupee settled, in one calm place. Here is where your day stands.</p>
+      <div class="pd-cta">
+        <a class="pd-pill primary" href="{% url 'pharmacy_pos' %}">Start a sale →</a>
+        <a class="pd-pill soft" href="{% url 'pharmacy_queue' %}?tab=prepare">Prescription queue</a>
+        <a class="pd-pill soft" href="{% url 'medicine_catalogue' %}">Medicine catalogue</a>
       </div>
-      <p class="ph-note" style="margin:0 0 12px;">Paid prescriptions that are prepared and waiting for the patient.</p>
-      {% if ready_rows %}
-      <div class="ph-queue">
-        {% for issue in ready_rows %}
-        <a class="ph-qcard" href="{% url 'pharmacy_issue' issue.pk %}?tab=ready">
-          <span class="ph-token">#{{ issue.pk }}</span>
-          <span class="ph-qmain">
-            <span class="ph-qname">{{ issue.consultation.patient.full_name }}</span>
-            <span class="ph-qmeta">
-              <span>{{ issue.consultation.patient.uhid }}</span>
-              <span>{{ issue.consultation.visit_token }}</span>
-              <span>₹{{ issue.bill.amount_due }}</span>
-              <span>Waiting {{ issue.wait_since|timesince }}</span>
-            </span>
-          </span>
-          <span class="ph-qgo">Hand over →</span>
-        </a>
-        {% endfor %}
-      </div>
-      {% else %}
-      <div class="ph-empty"><h3>No medicines waiting at the counter</h3><p>Paid prescriptions appear here the moment the cashier settles the bill.</p></div>
-      {% endif %}
-    </section>
+    </div>
 
-    <section class="ph-panel">
-      <div class="ph-panel-head"><h2>Today's trade</h2><a href="{% url 'pharmacy_sales_history' %}">Sales register →</a></div>
-      {% if recent_sales %}
-      <div class="ph-queue">
-        {% for sale in recent_sales %}
-        <a class="ph-qcard" href="{% url 'pharmacy_sale_invoice' sale.pk %}">
-          <span class="ph-token">{{ sale.completed_at|date:"H:i" }}</span>
-          <span class="ph-qmain">
-            <span class="ph-qname">{{ sale.reference }} · ₹{{ sale.total|floatformat:2 }}</span>
-            <span class="ph-qmeta">
-              <span>{% if sale.patient %}{{ sale.patient.full_name }}{% else %}{{ sale.walk_in_name|default:"Walk-in" }}{% endif %}</span>
-              <span>{{ sale.get_payment_method_display }}</span>
-              <span>{% firstof sale.completed_by.get_full_name sale.completed_by.username %}</span>
-            </span>
-          </span>
-          <span class="ph-qgo">Invoice →</span>
-        </a>
-        {% endfor %}
+    <aside class="pd-hero-card" aria-label="Today at a glance">
+      <h3>Today at a glance</h3>
+      <div class="pd-ring-row">
+        <div class="pd-ring" style="--pd-pct: {% if metrics.gross %}{% widthratio metrics.net metrics.gross 100 %}{% else %}0{% endif %}%;">
+          <span>{% if metrics.gross %}{% widthratio metrics.net metrics.gross 100 %}{% else %}0{% endif %}%</span>
+        </div>
+        <div class="pd-ring-copy">
+          <strong>₹{{ metrics.net|floatformat:2 }} net</strong>
+          <small>{{ metrics.pending }} prescription{{ metrics.pending|pluralize }} waiting · {{ metrics.urgent }} urgent</small>
+        </div>
       </div>
-      {% else %}
-      <div class="ph-empty"><h3>No direct sales yet today</h3><p>Open the POS to scan or search an over-the-counter medicine.</p><a class="np-btn teal" href="{% url 'pharmacy_pos' %}">Start a sale</a></div>
-      {% endif %}
-    </section>
-
-    <section class="ph-panel">
-      <div class="ph-panel-head"><h2>Recent handovers</h2><a href="{% url 'pharmacy_dispense_history' %}">History →</a></div>
-      {% if recent_issues %}
-      <div class="ph-queue">
-        {% for issue in recent_issues %}
-        <a class="ph-qcard" href="{% url 'pharmacy_issue' issue.pk %}">
-          <span class="ph-token">{{ issue.dispensed_at|date:"H:i" }}</span>
-          <span class="ph-qmain">
-            <span class="ph-qname">{{ issue.consultation.patient.full_name }}</span>
-            <span class="ph-qmeta"><span>{{ issue.consultation.patient.uhid }}</span><span>₹{{ issue.bill.amount_due }}</span><span>{% firstof issue.dispensed_by.get_full_name issue.dispensed_by.username %}</span></span>
-          </span>
-          <span class="ph-qgo">Issue →</span>
-        </a>
-        {% endfor %}
-      </div>
-      {% else %}
-      <div class="ph-empty"><h3>No handovers yet</h3><p>Dispensed prescriptions are archived here with their batch allocation.</p></div>
-      {% endif %}
-    </section>
-  </div>
-
-  <div class="ph-col">
-    <section class="ph-panel">
-      <div class="ph-panel-head"><h2>Needs attention</h2><a href="{% url 'pharmacy_stock_report' %}">Inventory →</a></div>
-      {% for key,title,count,url in alerts %}
-      <a class="ph-alert {{ key }}" href="{{ url }}"><span>{{ title }}</span><b>{{ count }}</b></a>
-      {% empty %}
-      <div class="ph-empty"><h3>Stock and expiry look healthy</h3><p>No expired, near-expiry, low or out-of-stock batches right now.</p></div>
-      {% endfor %}
-      {% if metrics.refunds_due or metrics.held_units %}
-      <div class="ph-summary" style="margin-top:12px;">
-        <div class="ph-summary-row"><span>Refunds to settle</span><strong>{{ metrics.refunds_due }}</strong></div>
-        <div class="ph-summary-row"><span>Quarantined units</span><strong>{{ metrics.held_units }} <small style="font-size:.72rem;color:var(--ph-muted);font-weight:600;">in {{ metrics.held_batches }} batch{{ metrics.held_batches|pluralize }}</small></strong></div>
-        <a class="ph-chip" href="{% url 'pharmacy_returns' %}">Open returns register</a>
-      </div>
-      {% endif %}
-    </section>
-
-    <section class="ph-panel">
-      <div class="ph-panel-head"><h2>Expiry watch</h2><a href="{% url 'pharmacy_expiry' %}?window=critical">All windows →</a></div>
-      <p class="ph-note" style="margin:0 0 10px;">{{ settings.near_expiry_warn_days }}-day critical window · {{ settings.expiry_warning_days }}-day watch list</p>
-      {% if critical_rows %}
-      <div class="ph-queue">
-        {% for batch in critical_rows %}
-        <a class="ph-qcard" href="{% url 'pharmacy_batch_detail' batch.pk %}">
-          <span class="ph-token">{{ batch.expiry_date|date:"d M" }}</span>
-          <span class="ph-qmain">
-            <span class="ph-qname">{{ batch.medicine.name }}</span>
-            <span class="ph-qmeta"><span>Batch {{ batch.batch_number }}</span><span>{{ batch.on_hand }} on hand</span></span>
-          </span>
-          <span class="ph-qgo">Review →</span>
-        </a>
-        {% endfor %}
-      </div>
-      {% else %}
-      <div class="ph-empty"><h3>Nothing expiring soon</h3><p>Batches entering the critical window will be listed here first.</p></div>
-      {% endif %}
-    </section>
-
-    <section class="ph-panel">
-      <div class="ph-panel-head"><h2>Live activity</h2><a href="{% url 'pharmacy_audit' %}">Audit trail →</a></div>
-      {% if recent_audit %}
-      <ul class="ph-activity">
-        {% for row in recent_audit %}
-        <li>
-          <time>{{ row.created_at|date:"H:i" }}</time>
-          <span>{{ row.summary }}<br><span class="ph-activity-who">{% firstof row.actor.get_full_name row.actor.username "System" %} · {{ row.created_at|date:"d M" }}</span></span>
-        </li>
-        {% endfor %}
+      <ul class="pd-mini-list">
+        <li><span>Collections</span><b>₹{{ metrics.collections|floatformat:2 }}</b></li>
+        <li><span>Active medicines</span><b>{{ metrics.active_medicines }}</b></li>
+        <li><span>Supplier balance</span><b>₹{{ metrics.supplier_balance|floatformat:2 }}</b></li>
       </ul>
-      {% else %}
-      <div class="ph-empty"><h3>No activity logged</h3><p>Sales, receipts, returns and handovers each write an audit row.</p></div>
-      {% endif %}
-    </section>
-  </div>
-</div>
+    </aside>
+  </section>
 
-<section class="ph-quick ph-panel">
-  <div class="ph-panel-head"><h2>Desk shortcuts</h2><span class="ph-note">Every action below is a live workflow</span></div>
-  <div class="ph-quick-grid">
-    <a href="{% url 'pharmacy_pos' %}"><strong>New sale</strong><span>Scan or search an OTC medicine</span></a>
-    <a href="{% url 'pharmacy_queue' %}"><strong>Prescription queue</strong><span>Prepare, bill and hand over</span></a>
-    <a href="{% url 'pharmacy_purchase_new' %}"><strong>Procurement</strong><span>Record an order or post a receipt</span></a>
-    <a href="{% url 'pharmacy_receive' %}"><strong>Opening stock</strong><span>Receive a batch without a supplier order</span></a>
-    <a href="{% url 'pharmacy_returns' %}"><strong>Returns &amp; refunds</strong><span>Quarantine patient returns</span></a>
-    <a href="{% url 'pharmacy_expiry' %}"><strong>Expiry desk</strong><span>Review critical and expired batches</span></a>
-    <a href="{% url 'pharmacy_reports' %}"><strong>Reports</strong><span>Sales, stock value and margin</span></a>
-    <a href="{% url 'pharmacy_settings' %}"><strong>Policy settings</strong><span>Thresholds, GST and discount caps</span></a>
+  <section class="pd-stats" aria-label="Today's pharmacy performance">
+    <a class="pd-stat teal" href="{% url 'pharmacy_reports' %}?from={{ today_iso }}&to={{ today_iso }}">
+      <span class="pd-stat-icon" aria-hidden="true">✦</span>
+      <span class="pd-stat-label">Gross sales today</span>
+      <span class="pd-stat-value">₹{{ metrics.gross|floatformat:2 }}</span>
+      <span class="pd-stat-meta">Direct sales + dispensed prescriptions</span>
+    </a>
+    <a class="pd-stat teal" href="{% url 'pharmacy_reports' %}?from={{ today_iso }}&to={{ today_iso }}">
+      <span class="pd-stat-icon" aria-hidden="true">◎</span>
+      <span class="pd-stat-label">Net sales today</span>
+      <span class="pd-stat-value">₹{{ metrics.net|floatformat:2 }}</span>
+      <span class="pd-stat-meta">After ₹{{ metrics.discounts|floatformat:2 }} discounts</span>
+    </a>
+    <a class="pd-stat lilac" href="{% url 'pharmacy_sales_history' %}">
+      <span class="pd-stat-icon" aria-hidden="true">₹</span>
+      <span class="pd-stat-label">Collections</span>
+      <span class="pd-stat-value">₹{{ metrics.collections|floatformat:2 }}</span>
+      <span class="pd-stat-meta">Cash, card, UPI and recorded credit</span>
+    </a>
+    <a class="pd-stat peach" href="{% url 'pharmacy_queue' %}?tab=prepare">
+      <span class="pd-stat-icon" aria-hidden="true">℞</span>
+      <span class="pd-stat-label">Pending prescriptions</span>
+      <span class="pd-stat-value">{{ metrics.pending }}</span>
+      <span class="pd-stat-meta">{{ metrics.urgent }} urgent · {{ metrics.partial }} partial · {{ metrics.completed }} completed</span>
+    </a>
+    <a class="pd-stat butter" href="{% url 'pharmacy_suppliers' %}">
+      <span class="pd-stat-icon" aria-hidden="true">⇄</span>
+      <span class="pd-stat-label">Supplier balance</span>
+      <span class="pd-stat-value">₹{{ metrics.supplier_balance|floatformat:2 }}</span>
+      <span class="pd-stat-meta">{{ metrics.pending_purchases }} open order{{ metrics.pending_purchases|pluralize }}</span>
+    </a>
+    <a class="pd-stat slate" href="{% url 'medicine_catalogue' %}">
+      <span class="pd-stat-icon" aria-hidden="true">+</span>
+      <span class="pd-stat-label">Active medicines</span>
+      <span class="pd-stat-value">{{ metrics.active_medicines }}</span>
+      <span class="pd-stat-meta">{{ metrics.low }} low · {{ metrics.out }} out of stock</span>
+    </a>
+  </section>
+
+  <div class="pd-grid">
+    <div class="pd-col">
+
+      <section class="pd-card">
+        <div class="pd-card-head">
+          <h2>Ready for the patient</h2>
+          <a href="{% url 'pharmacy_queue' %}?tab=ready">Open queue →</a>
+        </div>
+        <p class="pd-card-sub">Paid prescriptions that are prepared and waiting at the counter.</p>
+        {% if ready_rows %}
+        <div class="pd-list">
+          {% for issue in ready_rows %}
+          <a class="pd-item" href="{% url 'pharmacy_issue' issue.pk %}?tab=ready">
+            <span class="pd-avatar teal" aria-hidden="true">{{ issue.consultation.patient.full_name|slice:":1" }}</span>
+            <span class="pd-item-main">
+              <span class="pd-item-title">{{ issue.consultation.patient.full_name }}</span>
+              <span class="pd-item-meta">
+                <span>{{ issue.consultation.patient.uhid }}</span>
+                <span>{{ issue.consultation.visit_token }}</span>
+                <span>₹{{ issue.bill.amount_due }}</span>
+                <span>Waiting {{ issue.wait_since|timesince }}</span>
+              </span>
+            </span>
+            <span class="pd-tag">Hand over →</span>
+          </a>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="pd-empty">
+          <h3>No medicines waiting at the counter</h3>
+          <p>Paid prescriptions appear here the moment the cashier settles the bill.</p>
+        </div>
+        {% endif %}
+      </section>
+
+      <section class="pd-card">
+        <div class="pd-card-head">
+          <h2>Today's trade</h2>
+          <a href="{% url 'pharmacy_sales_history' %}">Sales register →</a>
+        </div>
+        <p class="pd-card-sub">Over-the-counter sales completed today.</p>
+        {% if recent_sales %}
+        <div class="pd-list">
+          {% for sale in recent_sales %}
+          <a class="pd-item" href="{% url 'pharmacy_sale_invoice' sale.pk %}">
+            <span class="pd-avatar lilac" aria-hidden="true">{{ sale.completed_at|date:"H:i" }}</span>
+            <span class="pd-item-main">
+              <span class="pd-item-title">{{ sale.reference }} · ₹{{ sale.total|floatformat:2 }}</span>
+              <span class="pd-item-meta">
+                <span>{% if sale.patient %}{{ sale.patient.full_name }}{% else %}{{ sale.walk_in_name|default:"Walk-in" }}{% endif %}</span>
+                <span>{{ sale.get_payment_method_display }}</span>
+                <span>{% firstof sale.completed_by.get_full_name sale.completed_by.username %}</span>
+              </span>
+            </span>
+            <span class="pd-tag">Invoice →</span>
+          </a>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="pd-empty">
+          <h3>No direct sales yet today</h3>
+          <p>Scan or search an over-the-counter medicine to start the first sale.</p>
+          <a class="pd-pill primary" href="{% url 'pharmacy_pos' %}">Start a sale</a>
+        </div>
+        {% endif %}
+      </section>
+
+      <section class="pd-card">
+        <div class="pd-card-head">
+          <h2>Recent handovers</h2>
+          <a href="{% url 'pharmacy_dispense_history' %}">History →</a>
+        </div>
+        <p class="pd-card-sub">Dispensed prescriptions, archived with their batch allocation.</p>
+        {% if recent_issues %}
+        <div class="pd-list">
+          {% for issue in recent_issues %}
+          <a class="pd-item" href="{% url 'pharmacy_issue' issue.pk %}">
+            <span class="pd-avatar butter" aria-hidden="true">{{ issue.consultation.patient.full_name|slice:":1" }}</span>
+            <span class="pd-item-main">
+              <span class="pd-item-title">{{ issue.consultation.patient.full_name }}</span>
+              <span class="pd-item-meta">
+                <span>{{ issue.consultation.patient.uhid }}</span>
+                <span>₹{{ issue.bill.amount_due }}</span>
+                <span>{% firstof issue.dispensed_by.get_full_name issue.dispensed_by.username %}</span>
+                <span>{{ issue.dispensed_at|date:"H:i" }}</span>
+              </span>
+            </span>
+            <span class="pd-tag">Issue →</span>
+          </a>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="pd-empty">
+          <h3>No handovers yet</h3>
+          <p>Dispensed prescriptions are archived here with their batch allocation.</p>
+        </div>
+        {% endif %}
+      </section>
+
+    </div>
+
+    <div class="pd-col">
+
+      <section class="pd-card">
+        <div class="pd-card-head">
+          <h2>Gentle check-ins</h2>
+          <a href="{% url 'pharmacy_stock_report' %}">Inventory →</a>
+        </div>
+        <p class="pd-card-sub">Stock and expiry items that need a look before they become a problem.</p>
+        <div class="pd-alerts">
+          {% for key,title,count,url in alerts %}
+          <a class="pd-alert {{ key }}" href="{{ url }}"><span>{{ title }}</span><b>{{ count }}</b></a>
+          {% empty %}
+          <div class="pd-empty">
+            <h3>Stock and expiry look healthy</h3>
+            <p>No expired, near-expiry, low or out-of-stock batches right now.</p>
+          </div>
+          {% endfor %}
+        </div>
+        {% if metrics.refunds_due or metrics.held_units %}
+        <div class="pd-facts">
+          <div class="pd-fact"><span>Refunds to settle</span><strong>{{ metrics.refunds_due }}</strong></div>
+          <div class="pd-fact"><span>Quarantined units</span><strong>{{ metrics.held_units }}</strong><small>in {{ metrics.held_batches }} batch{{ metrics.held_batches|pluralize }}</small></div>
+        </div>
+        <div class="pd-cta"><a class="pd-pill soft" href="{% url 'pharmacy_returns' %}">Open returns register</a></div>
+        {% endif %}
+      </section>
+
+      <section class="pd-card">
+        <div class="pd-card-head">
+          <h2>Expiry watch</h2>
+          <a href="{% url 'pharmacy_expiry' %}?window=critical">All windows →</a>
+        </div>
+        <p class="pd-card-sub">{{ settings.near_expiry_warn_days }}-day critical window · {{ settings.expiry_warning_days }}-day watch list</p>
+        {% if critical_rows %}
+        <div class="pd-list">
+          {% for batch in critical_rows %}
+          <a class="pd-item" href="{% url 'pharmacy_batch_detail' batch.pk %}">
+            <span class="pd-avatar peach" aria-hidden="true">{{ batch.expiry_date|date:"d" }}</span>
+            <span class="pd-item-main">
+              <span class="pd-item-title">{{ batch.medicine.name }}</span>
+              <span class="pd-item-meta"><span>Batch {{ batch.batch_number }}</span><span>{{ batch.on_hand }} on hand</span><span>Expires {{ batch.expiry_date|date:"d M" }}</span></span>
+            </span>
+            <span class="pd-tag">Review →</span>
+          </a>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="pd-empty">
+          <h3>Nothing expiring soon</h3>
+          <p>Batches entering the critical window will be listed here first.</p>
+        </div>
+        {% endif %}
+      </section>
+
+      <section class="pd-card">
+        <div class="pd-card-head">
+          <h2>Live activity</h2>
+          <a href="{% url 'pharmacy_audit' %}">Audit trail →</a>
+        </div>
+        <p class="pd-card-sub">A quiet record of what the team is doing right now.</p>
+        {% if recent_audit %}
+        <ol class="pd-timeline">
+          {% for row in recent_audit %}
+          <li>
+            <time>{{ row.created_at|date:"H:i" }}</time>
+            <span>{{ row.summary }}<small>{% firstof row.actor.get_full_name row.actor.username "System" %} · {{ row.created_at|date:"d M" }}</small></span>
+          </li>
+          {% endfor %}
+        </ol>
+        {% else %}
+        <div class="pd-empty">
+          <h3>No activity logged</h3>
+          <p>Sales, receipts, returns and handovers each write an audit row.</p>
+        </div>
+        {% endif %}
+      </section>
+
+    </div>
   </div>
-</section>
+
+  <section class="pd-card">
+    <div class="pd-card-head">
+      <h2>Where would you like to go?</h2>
+      <span class="pd-card-sub" style="margin:0;">Every shortcut below opens a live workflow</span>
+    </div>
+    <div class="pd-shortcuts" style="margin-top:16px;">
+      <a class="pd-shortcut" href="{% url 'pharmacy_pos' %}"><i aria-hidden="true">✦</i><strong>New sale</strong><span>Scan or search an OTC medicine</span></a>
+      <a class="pd-shortcut" href="{% url 'pharmacy_queue' %}"><i aria-hidden="true">℞</i><strong>Prescription queue</strong><span>Prepare, bill and hand over</span></a>
+      <a class="pd-shortcut" href="{% url 'pharmacy_purchase_new' %}"><i aria-hidden="true">⇄</i><strong>Procurement</strong><span>Record an order or post a receipt</span></a>
+      <a class="pd-shortcut" href="{% url 'pharmacy_receive' %}"><i aria-hidden="true">+</i><strong>Opening stock</strong><span>Receive a batch without a supplier order</span></a>
+      <a class="pd-shortcut" href="{% url 'pharmacy_returns' %}"><i aria-hidden="true">↺</i><strong>Returns &amp; refunds</strong><span>Quarantine patient returns</span></a>
+      <a class="pd-shortcut" href="{% url 'pharmacy_expiry' %}"><i aria-hidden="true">◷</i><strong>Expiry desk</strong><span>Review critical and expired batches</span></a>
+      <a class="pd-shortcut" href="{% url 'pharmacy_reports' %}"><i aria-hidden="true">▥</i><strong>Reports</strong><span>Sales, stock value and margin</span></a>
+      <a class="pd-shortcut" href="{% url 'pharmacy_settings' %}"><i aria-hidden="true">⚙</i><strong>Policy settings</strong><span>Thresholds, GST and discount caps</span></a>
+    </div>
+  </section>
+
+</div>
+</div>
 {% endwith %}
 {% endblock %}

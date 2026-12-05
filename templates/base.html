@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261102d">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261204-emergency-wide">
   <link rel="stylesheet" href="{% static 'css/mindbloom.css' %}?v=20261102d">
   <link rel="stylesheet" href="{% static 'css/nurse_portal.css' %}?v=nursing-desk-5-shell">
   {% block page_styles %}{% endblock %}
@@ -45,33 +45,15 @@
         <a href="{% url 'opd_inpatient_dashboard' %}" class="nav-item active" aria-current="page"><span class="nav-label">Dashboard</span></a>
       {% elif request.session.designation == 'registration_desk' or request.resolver_match.url_name == 'reception_dashboard' or request.resolver_match.url_name == 'registration_desk' or request.resolver_match.url_name == 'emergency_registration' or request.resolver_match.url_name == 'bill_command_center' or request.resolver_match.url_name == 'pharmacy_billing' or request.resolver_match.url_name == 'lab_billing' or request.resolver_match.url_name == 'general_billing' or request.resolver_match.url_name == 'ip_billing' %}
         <!-- Registration Desk branch -->
-        <!-- Registration Desk Hero Emergency Capsule -->
-        <a href="{% url 'emergency_registration' %}" class="rd-emergency-card {% if request.resolver_match.url_name == 'emergency_registration' %}active{% endif %}" title="Priority Emergency Registration & Immediate MR Number issuance">
-          <div class="rd-em-glow-sweep"></div>
-          <div class="rd-em-left">
-            <span class="rd-em-beacon">
-              <span class="rd-em-beacon-ping"></span>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 2v20M2 12h20"/>
-              </svg>
-            </span>
-            <div class="rd-em-content">
-              <div class="rd-em-title-row">
-                <span class="rd-em-title">Emergency</span>
-                <span class="rd-em-badge">
-                  <span class="rd-em-dot"></span>
-                  FAST TRACK
-                </span>
-              </div>
-              <div class="rd-em-sub">
-                <svg width="32" height="11" viewBox="0 0 32 11" fill="none" class="rd-em-ecg" aria-hidden="true">
-                  <path d="M0 5.5h7l2-4 3 9 2.5-7 1.5 3.5h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                <span>Zero-Wait Intake</span>
-              </div>
-            </div>
-          </div>
-          <span class="rd-em-arrow" aria-hidden="true">→</span>
+        <a href="{% url 'emergency_registration' %}" class="rd-emergency-card"{% if request.resolver_match.url_name == 'emergency_registration' %} aria-current="page"{% endif %}>
+          <span class="rd-pulse-icon" aria-hidden="true">
+            <svg width="24" height="20" viewBox="0 0 30 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+              <path d="M2 12h6l3-7 4 14 4-11 2 4h7" opacity=".3"/>
+              <path class="rd-pulse-trace" pathLength="100" d="M2 12h6l3-7 4 14 4-11 2 4h7"/>
+            </svg>
+          </span>
+          <span class="rd-intake-label"><strong>Emergency</strong><small>Zero-Wait Intake</small></span>
+          <span class="rd-intake-arrow" aria-hidden="true">→</span>
         </a>
 
         <div class="nav-section-label">Counter Command</div>

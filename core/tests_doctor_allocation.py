@@ -110,3 +110,76 @@ class DoctorAllocationTests(TestCase):
         row = _opd_patient_flow([self.patient])[0]
         self.assertEqual(row["status"], "With Doctor")
         self.assertFalse(row["needs_doctor"])
+
+
+class ConsultationTimingTests(TestCase):
+    def setUp(self):
+        from datetime import datetime, time, timedelta
+        from patients.models import ConsultationTimingSettings
+        User = get_user_model()
+        self.opd = User.objects.create_user(username="timing_opd")
+        self.opd.profile.designation = UserProfile.Designation.OPD_ASSISTANT
+        self.opd.profile.save()
+        self.doctor = User.objects.create_user(username="timing_doctor", first_name="Timing")
+        self.doctor.profile.designation = UserProfile.Designation.DOCTOR
+        self.doctor.profile.save()
+        self.patient = Patient.objects.create(first_name="Slot", last_name="Seeker")
+        InitialAssessment.objects.create(patient=self.patient, status=InitialAssessment.Status.COMPLETED,
+                                         completed_at=timezone.now(), complaints="Test")
+        ConsultationTimingSettings.objects.update_or_create(pk=1, defaults={
+            "slot_minutes": 30, "day_start": time(9, 0), "day_end": time(11, 0)})
+        self.future = timezone.localdate() + timedelta(days=3)
+        self.client.force_login(self.opd)
+
+    def test_free_slots_follow_hours_and_skip_booked_slots(self):
+        from datetime import time
+        from core.consultation_timing import free_slots
+        from patients.models import Patient as P
+        other = P.objects.create(first_name="Booked", last_name="Earlier", assigned_doctor=self.doctor,
+                                 consultation_date=self.future, consultation_slot=time(9, 30))
+        self.assertEqual(free_slots(self.doctor, self.future), [time(9, 0), time(10, 0), time(10, 30)])
+
+    def test_server_picks_next_free_slot_when_none_given(self):
+        from datetime import time
+        self.client.post(reverse("assign_doctor", args=[self.patient.pk]),
+                         {"doctor_id": self.doctor.pk, "slot_date": str(self.future)})
+        self.patient.refresh_from_db()
+        self.assertEqual(self.patient.consultation_date, self.future)
+        self.assertEqual(self.patient.consultation_slot, time(9, 0))
+
+    def test_explicit_slot_is_saved_and_conflicts_are_rejected(self):
+        from datetime import time
+        from patients.models import Patient as P
+        url = reverse("assign_doctor", args=[self.patient.pk])
+        self.client.post(url, {"doctor_id": self.doctor.pk, "slot_date": str(self.future), "slot_time": "10:00"})
+        self.patient.refresh_from_db()
+        self.assertEqual(self.patient.consultation_slot, time(10, 0))
+
+        other = P.objects.create(first_name="Clash", last_name="Patient")
+        self.client.post(reverse("assign_doctor", args=[other.pk]),
+                         {"doctor_id": self.doctor.pk, "slot_date": str(self.future), "slot_time": "10:00"})
+        other.refresh_from_db()
+        self.assertIsNone(other.assigned_doctor)
+
+    def test_past_date_is_rejected(self):
+        from datetime import timedelta
+        from datetime import time
+        yesterday = timezone.localdate() - timedelta(days=1)
+        self.client.post(reverse("assign_doctor", args=[self.patient.pk]),
+                         {"doctor_id": self.doctor.pk, "slot_date": str(yesterday), "slot_time": "09:00"})
+        self.patient.refresh_from_db()
+        self.assertIsNone(self.patient.assigned_doctor)
+
+    def test_unassign_clears_the_slot(self):
+        self.client.post(reverse("assign_doctor", args=[self.patient.pk]),
+                         {"doctor_id": self.doctor.pk, "slot_date": str(self.future)})
+        self.client.post(reverse("assign_doctor", args=[self.patient.pk]), {"doctor_id": ""})
+        self.patient.refresh_from_db()
+        self.assertIsNone(self.patient.consultation_date)
+        self.assertIsNone(self.patient.consultation_slot)
+
+    def test_free_slots_api_lists_open_times(self):
+        from datetime import time
+        response = self.client.get(reverse("consultation_free_slots_api"),
+                                   {"doctor_id": self.doctor.pk, "date": str(self.future)})
+        self.assertEqual(response.json()["slots"], ["09:00", "09:30", "10:00", "10:30"])

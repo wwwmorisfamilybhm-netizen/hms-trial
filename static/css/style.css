@@ -189,226 +189,77 @@ a:hover { text-decoration: underline; }
   border-color: #bbf7d0;
 }
 
-/* ═══════════ HERO EMERGENCY REGISTRATION CAPSULE ═══════════ */
+/* Registration desk emergency shortcut */
 .rd-emergency-card {
-  position: relative;
-  overflow: hidden;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  align-self: stretch;
+  flex: none;
   gap: 10px;
-  padding: 11px 14px;
-  border-radius: 20px;
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.24) 0%, rgba(185, 28, 28, 0.42) 50%, rgba(136, 19, 55, 0.52) 100%);
-  border: 1px solid rgba(248, 113, 113, 0.45);
-  box-shadow: 0 4px 18px rgba(220, 38, 38, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  color: #ffffff;
+  width: 100%;
+  min-height: 56px;
+  margin: 6px 0;
+  padding: 7px 14px 7px 8px;
+  border: 1px solid #aa595c;
+  border-radius: 18px;
+  background: linear-gradient(110deg, #542c36, #33242c);
+  color: #fff3f0;
+}
+.rd-emergency-card:is(:hover, :focus-visible, [aria-current="page"]) {
+  background: linear-gradient(110deg, #67303a, #43262f);
+  border-color: #ffae9e;
   text-decoration: none;
-  margin-bottom: 8px;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
-  user-select: none;
 }
-
-/* Ambient pulsating red corona */
-.rd-emergency-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 20px;
-  background: radial-gradient(circle at 18% 50%, rgba(255, 59, 92, 0.45), transparent 70%);
-  opacity: 0.6;
-  pointer-events: none;
-  animation: rdEmPulse 2.4s ease-in-out infinite alternate;
+.rd-emergency-card:focus-visible {
+  outline: 2px solid #fff3f0;
+  outline-offset: -3px;
 }
-@keyframes rdEmPulse {
-  0% { opacity: 0.35; filter: blur(2px); }
-  100% { opacity: 0.9; filter: blur(5px); }
-}
-
-/* High-tech Shimmer Light Sweep */
-.rd-em-glow-sweep {
-  position: absolute;
-  top: 0;
-  left: -120%;
-  width: 50%;
-  height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
-  transform: skewX(-20deg);
-  animation: rdEmSweep 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  pointer-events: none;
-}
-@keyframes rdEmSweep {
-  0%, 65% { left: -120%; }
-  100% { left: 220%; }
-}
-
-.rd-em-left {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-width: 0;
-  z-index: 1;
-}
-
-/* Emergency Beacon Icon with Radar Ping */
-.rd-em-beacon {
+.rd-pulse-icon {
+  display: grid;
+  place-items: center;
   position: relative;
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
-  box-shadow: 0 0 14px rgba(239, 68, 68, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-  display: grid;
-  place-items: center;
-  color: #ffffff;
-  flex-shrink: 0;
-  transition: transform 0.2s ease;
-}
-.rd-em-beacon-ping {
-  position: absolute;
-  inset: -3px;
-  border-radius: 14px;
-  border: 2px solid #ff4d6d;
-  animation: rdEmPing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
-  opacity: 0;
-  pointer-events: none;
-}
-@keyframes rdEmPing {
-  0% { transform: scale(0.9); opacity: 0.9; }
-  70%, 100% { transform: scale(1.35); opacity: 0; }
-}
-
-.rd-em-content {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.rd-em-title-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.rd-em-title {
-  font-size: 13.5px;
-  font-weight: 800;
-  color: #ffffff;
-  letter-spacing: -0.2px;
-  line-height: 1.15;
-}
-
-/* Pulsing Fast Track Badge */
-.rd-em-badge {
-  background: #ff2a55;
-  color: #ffffff;
-  font-size: 8.5px;
-  font-weight: 850;
-  letter-spacing: 0.6px;
-  padding: 2px 6px;
-  border-radius: 9999px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  box-shadow: 0 0 10px rgba(255, 42, 85, 0.6);
-  flex-shrink: 0;
-}
-.rd-em-dot {
-  width: 4.5px;
-  height: 4.5px;
+  flex: none;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  background: #ffffff;
-  animation: rdEmDot 1s infinite alternate;
+  background: #ffab98;
+  color: #53212c;
 }
-@keyframes rdEmDot {
-  0% { opacity: 0.35; transform: scale(0.85); }
-  100% { opacity: 1; transform: scale(1.15); }
-}
+.rd-intake-label { display: grid; gap: 1px; line-height: 1.15; }
+.rd-intake-label strong { font-size: 15px; letter-spacing: -.02em; }
+.rd-intake-label small { font-size: 11px; color: #f3c7bf; }
+.rd-intake-arrow { margin-left: auto; color: #ffb8a8; font-size: 18px; line-height: 1; }
 
-/* Subline with Animated ECG Vitals Monitor */
-.rd-em-sub {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
-  color: #fecdd3;
-  font-weight: 600;
-  line-height: 1;
+@media (prefers-reduced-motion: no-preference) {
+  .rd-pulse-icon::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid #ffac98;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: rdHeartbeatRing 2.6s ease-out infinite;
+  }
+  .rd-pulse-trace {
+    stroke-dasharray: 32 100;
+    animation: rdHeartbeatTrace 2.6s linear infinite;
+  }
+  .rd-emergency-card:is(:hover, :focus-visible) .rd-intake-arrow {
+    animation: rdIntakeNudge .8s ease-in-out 2;
+  }
 }
-.rd-em-ecg {
-  color: #fca5a5;
-  stroke-dasharray: 40;
-  stroke-dashoffset: 40;
-  animation: rdEcgDraw 2.4s linear infinite;
-  flex-shrink: 0;
+@keyframes rdHeartbeatTrace {
+  0% { stroke-dashoffset: 32; }
+  65%, 100% { stroke-dashoffset: -100; }
 }
-@keyframes rdEcgDraw {
-  0% { stroke-dashoffset: 40; opacity: 0.4; }
-  50% { stroke-dashoffset: 0; opacity: 1; }
-  100% { stroke-dashoffset: -40; opacity: 0.4; }
+@keyframes rdHeartbeatRing {
+  0%, 22%, 75%, 100% { opacity: 0; }
+  22% { transform: scale(.96); }
+  30% { opacity: .85; }
+  75%, 100% { transform: scale(1.24); }
 }
-
-/* Circular Arrow Trigger */
-.rd-em-arrow {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.15);
-  display: grid;
-  place-items: center;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 750;
-  flex-shrink: 0;
-  transition: all 0.2s ease;
-  z-index: 1;
-}
-
-/* Hover State */
-.rd-emergency-card:hover {
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.38) 0%, rgba(220, 38, 38, 0.58) 50%, rgba(159, 18, 57, 0.68) 100%);
-  border-color: #ff4d6d;
-  box-shadow: 0 8px 28px rgba(225, 29, 72, 0.55), 0 0 22px rgba(255, 59, 92, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  transform: translateY(-2px) scale(1.02);
-  text-decoration: none;
-}
-.rd-emergency-card:hover .rd-em-beacon {
-  transform: scale(1.08) rotate(-4deg);
-}
-.rd-emergency-card:hover .rd-em-arrow {
-  background: #ffffff;
-  color: #b91c1c;
-  transform: translateX(3px);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-}
-
-/* Active State (When user is on /registration-desk/emergency/) */
-.rd-emergency-card.active {
-  background: #ffffff;
-  border-color: #ffffff;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3), 0 0 24px rgba(255, 77, 109, 0.35);
-  transform: none;
-}
-.rd-emergency-card.active::before {
-  display: none;
-}
-.rd-emergency-card.active .rd-em-title {
-  color: #1b1c26;
-}
-.rd-emergency-card.active .rd-em-sub {
-  color: #dc2626;
-}
-.rd-emergency-card.active .rd-em-sub span {
-  color: #b91c1c;
-  font-weight: 700;
-}
-.rd-emergency-card.active .rd-em-ecg {
-  color: #ef4444;
-}
-.rd-emergency-card.active .rd-em-arrow {
-  background: #dc2626;
-  color: #ffffff;
+@keyframes rdIntakeNudge {
+  50% { transform: translateX(3px); }
 }
 
 /* Fallback Elegant Emergency Registration button */

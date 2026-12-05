@@ -20,7 +20,6 @@
   <div>
     <div class="np-kicker">Doctor Desk · OPD Consultation</div>
     <h1 class="np-title">Consultation Workstation</h1>
-    <p class="np-sub">Review the initial assessment, examine the patient, then diagnose, order and prescribe — one visit, one record.</p>
   </div>
   <div class="np-head-actions dc-head-actions">
     <a href="{% url 'dashboard' %}" class="np-btn">← Desk</a>
@@ -35,7 +34,7 @@
 {% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/doctor_consultation.css' %}?v=sidebar-toggle">
+<link rel="stylesheet" href="{% static 'css/doctor_consultation.css' %}?v=charge-rates">
 
 <style>
   /* ============================================================
@@ -272,6 +271,44 @@
   body.dc-immersive.dc-sidebar-open .sidebar .side-logout-btn,
   body.dc-immersive.dc-sidebar-open .sidebar .sidebar-footer {
     display: flex !important;
+  }
+
+  /* ── Compact Workstation Header Card ── */
+  body.dc-page .np-head.dc-head {
+    padding: 15px 22px !important;
+    border-radius: 22px !important;
+    margin-bottom: 14px !important;
+    gap: 16px !important;
+    box-shadow: 0 14px 36px -22px rgba(99, 82, 181, 0.65) !important;
+  }
+  body.dc-page .np-head.dc-head::before {
+    width: 220px !important;
+    height: 220px !important;
+    right: -55px !important;
+    top: -115px !important;
+  }
+  body.dc-page .np-head.dc-head::after {
+    width: 170px !important;
+    height: 170px !important;
+    bottom: -130px !important;
+  }
+  body.dc-page .dc-head .np-kicker {
+    font-size: 10px !important;
+    letter-spacing: 1.4px !important;
+    margin-bottom: 2px !important;
+  }
+  body.dc-page .dc-head .np-title {
+    font-size: 22px !important;
+    letter-spacing: -0.5px !important;
+    line-height: 1.15 !important;
+  }
+  body.dc-page .dc-head-actions {
+    gap: 8px !important;
+  }
+  body.dc-page .dc-head-actions .np-btn {
+    padding: 8px 14px !important;
+    font-size: 12.5px !important;
+    gap: 6px !important;
   }
 
   /* ── Compact Patient Hero Strip ── */
@@ -776,6 +813,8 @@
       <section class="np-card dc-form-card">
         <form id="consultationForm" autocomplete="off"
               data-patient-id="{{ selected_patient.pk }}"
+              data-charge-mode="{{ consultation.charge_mode }}"
+              data-custom-charge-percent="{{ consultation.custom_charge_percent }}"
               data-consultation-id="{{ consultation.pk|default_if_none:'' }}"
               data-save-url="{% url 'save_consultation' %}"
               data-ai-url="{% url 'medgemma_draft' %}"
@@ -1063,6 +1102,7 @@
               <h3 class="np-section-title"><span class="np-step">4</span>Investigations &amp; service orders</h3>
               <span class="np-section-hint">Tick what should be collected or scheduled for this visit.</span>
             </div>
+            {% include "core/_charge_rate_control.html" with kind="orders" %}
 
             {% if assessment.orders.laboratory or assessment.orders.radiology or assessment.orders.other %}
             <section class="dc-subcard dc-nurse-orders">
@@ -1206,6 +1246,7 @@
               <h3 class="np-section-title"><span class="np-step">5</span>Prescription</h3>
               <span class="np-section-hint">Add medicines from the formulary or write a custom prescription.</span>
             </div>
+            {% include "core/_charge_rate_control.html" with kind="prescription" %}
 
             <div class="dc-rx-layout">
               <div class="dc-rx-main">
@@ -1360,6 +1401,7 @@
         <div class="dc-progress-band" id="progressBand">In progress</div>
         <div class="dc-progress-guidance" id="progressGuidance">Record the clinical note and diagnosis to close the visit.</div>
         <div class="dc-progress-bar"><span id="progressBar" style="width: 0%"></span></div>
+        <button type="button" class="np-btn dc-past-visits-button" id="dcPastVisitsButton" aria-haspopup="dialog" aria-controls="dcPastVisitsDialog">Past visits ({{ completed_visits|length }})</button>
       </section>
 
       <section class="np-card dc-rail-card">
@@ -1427,6 +1469,33 @@
     </aside>
   </div>
 </div>
+<dialog class="dc-past-visits-dialog" id="dcPastVisitsDialog" aria-labelledby="dcPastVisitsTitle">
+  <div class="dc-past-visits-dialog-head">
+    <div>
+      <h2 id="dcPastVisitsTitle">Past visits for {{ patient_ctx.name }}</h2>
+      <p>Select a date to open that visit's clinical PDF.</p>
+    </div>
+    <form method="dialog"><button type="submit" class="dc-past-visits-close" aria-label="Close past visits">×</button></form>
+  </div>
+  <div class="dc-past-visits-panel">
+    {% if completed_visits %}
+    <ol class="dc-visit-timeline">
+      {% for visit in completed_visits %}
+      <li class="dc-visit-timeline-item">
+        <a href="{% url 'doctor_visit_pdf' visit.pk %}" target="_blank" rel="noopener" aria-label="Open clinical PDF for {{ visit.created_at|date:'d M Y, g:i A' }}">
+          <strong>{{ visit.created_at|date:"d M Y" }}</strong>
+          <span>{{ visit.created_at|date:"g:i A" }} · {{ visit.doctor.get_full_name|default:visit.doctor.username|default:"Doctor not recorded" }}</span>
+          <span>{{ visit.diagnosis_primary|default:"No diagnosis recorded" }}</span>
+          <small>Open clinical PDF →</small>
+        </a>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="dc-past-visits-empty">No completed visits for this patient yet.</p>
+    {% endif %}
+  </div>
+</dialog>
 {% endif %}
 
 <!-- ── Toast ── -->
@@ -1444,7 +1513,16 @@
 
 {% block tail_scripts %}
 {% if selected_patient %}
-<script src="{% static 'js/doctor_consultation.js' %}?v=20261125-provider"></script>
+<script src="{% static 'js/doctor_consultation.js' %}?v=charge-rates"></script>
+<script>
+(function () {
+  var button = document.getElementById('dcPastVisitsButton');
+  var dialog = document.getElementById('dcPastVisitsDialog');
+  if (!button || !dialog) return;
+  button.addEventListener('click', function () { dialog.showModal(); });
+  dialog.addEventListener('close', function () { button.focus({ preventScroll: true }); });
+})();
+</script>
 {% endif %}
 <script>
 /* ── Immersive-mode sidebar toggle ── */

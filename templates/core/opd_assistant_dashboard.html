@@ -1610,7 +1610,7 @@
                 <a href="{% url 'opd_patient_queue' %}?patient={{ row.patient.pk }}" class="mb-btn-action ghost" style="padding:5px 12px; font-size:12px;">Track</a>
               {% elif row.needs_doctor %}
                 {% if doctors %}
-                <form method="post" action="{% url 'assign_doctor' row.patient.pk %}" style="display:inline-flex; align-items:center; gap:6px;">
+                <form method="post" action="{% url 'assign_doctor' row.patient.pk %}" class="slot-assign-form" data-slot-url="{% url 'consultation_free_slots_api' %}" style="display:inline-flex; align-items:center; gap:6px;">
                   {% csrf_token %}
                   <input type="hidden" name="next" value="{{ request.get_full_path }}">
                   <select name="doctor_id" required style="padding:4px 8px; font-size:12px; border-radius:8px; border:1px solid #dcdce2;">
@@ -1618,6 +1618,10 @@
                     {% for doctor in doctors %}
                       <option value="{{ doctor.pk }}">{{ doctor.get_full_name|default:doctor.username }}</option>
                     {% endfor %}
+                  </select>
+                  <input type="date" name="slot_date" aria-label="Consultation date" value="{% now 'Y-m-d' %}" min="{% now 'Y-m-d' %}" style="padding:4px 8px; font-size:12px; border-radius:8px; border:1px solid #dcdce2;">
+                  <select name="slot_time" aria-label="Consultation slot" style="padding:4px 8px; font-size:12px; border-radius:8px; border:1px solid #dcdce2;">
+                    <option value="">Next free slot</option>
                   </select>
                   <button type="submit" class="mb-btn-action lime" style="padding:5px 10px; font-size:11.5px;">Assign</button>
                 </form>
@@ -1670,4 +1674,5 @@
     </div>
   {% endif %}
 </section>
+<script src="{% static 'js/consultation_slots.js' %}"></script>
 {% endblock %}

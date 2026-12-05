@@ -19,6 +19,61 @@
   const aiUrl = form.dataset.aiUrl || "/api/medgemma/draft/";
   const listUrl = form.dataset.listUrl || "/doctor/consultation/";
   let consultationId = form.dataset.consultationId || "";
+  let chargeMode = form.dataset.chargeMode || "c";
+  let customChargePercent = Number(form.dataset.customChargePercent || "100");
+
+  function chargeFactor() {
+    if (chargeMode === "c2") return 1 / 2;
+    if (chargeMode === "c3") return 1 / 3;
+    if (chargeMode === "c4") return 1 / 4;
+    if (chargeMode === "custom") return customChargePercent / 100;
+    return 1;
+  }
+
+  function chargeAmount(base) {
+    return (Math.round((Number(base) || 0) * chargeFactor() * 100 + 1e-8) / 100).toFixed(2);
+  }
+
+  function refreshChargeControls() {
+    $$('[data-charge-option]').forEach(function (button) {
+      button.setAttribute("aria-pressed", String(button.dataset.chargeOption === chargeMode));
+    });
+    $$(".dc-charge-percent").forEach(function (input) {
+      if (document.activeElement !== input) input.value = customChargePercent.toFixed(2);
+      input.closest(".dc-charge-custom").classList.toggle("is-active", chargeMode === "custom");
+    });
+    const share = chargeMode === "c2" ? "50%" : chargeMode === "c3" ? "one third" : chargeMode === "c4" ? "25%" : chargeMode === "custom" ? customChargePercent.toFixed(2) + "%" : "100%";
+    $$(".dc-charge-current").forEach(function (label) { label.textContent = "Patient pays " + share + " of the normal cost."; });
+    $$(".dc-order-option").forEach(function (option) {
+      const box = option.querySelector(".dc-order-check");
+      const price = option.querySelector(".dc-order-price");
+      if (box && price) price.textContent = "₹" + chargeAmount(box.dataset.price);
+    });
+  }
+
+  $$("[data-charge-option]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      chargeMode = button.dataset.chargeOption;
+      refreshChargeControls();
+      markDirty();
+      updateOrderSummary();
+    });
+  });
+  $$(".dc-charge-percent").forEach(function (input) {
+    input.addEventListener("change", function () {
+      const percent = Number(input.value);
+      if (!input.value.trim() || !Number.isFinite(percent) || percent < 0 || percent > 100 || !/^\d+(?:\.\d{1,2})?$/.test(input.value.trim())) {
+        toast("Enter a percentage from 0 to 100 with at most two decimal places.", "error");
+        input.value = customChargePercent.toFixed(2);
+        return;
+      }
+      customChargePercent = percent;
+      chargeMode = "custom";
+      refreshChargeControls();
+      markDirty();
+      updateOrderSummary();
+    });
+  });
 
   /* ───────────────────── Data from the server ───────────────────── */
   function readJsonScript(id, fallback) {
@@ -475,20 +530,24 @@
   const extraOrdersBlock = document.getElementById("extraOrdersBlock");
 
   function checkedOrders() {
-    const seen = new Set();
-    return $$(".dc-order-check:checked").map(function (box) {
+    const selected = new Map();
+    $$(".dc-order-check:checked").forEach(function (box) {
       const label = box.closest(".dc-order-option");
       const statusEl = label ? label.querySelector(".dc-order-status") : null;
-      return {
+      const order = {
         order_type: box.dataset.type || "laboratory",
         name: box.dataset.name,
         price: box.dataset.price || 0,
         status: statusEl ? statusEl.textContent.trim() : "Ordered",
       };
-    }).filter(function (order) { const key = order.order_type + ":" + order.name.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; });
+      const key = order.order_type + ":" + order.name.toLowerCase();
+      if (!selected.has(key) || (Number(selected.get(key).price) <= 0 && Number(order.price) > 0)) selected.set(key, order);
+    });
+    return Array.from(selected.values());
   }
 
   function updateOrderSummary() {
+    refreshChargeControls();
     const orders = checkedOrders();
     if (orderCount) { orderCount.textContent = String(orders.length); }
     if (orderSummaryList) {
@@ -507,6 +566,11 @@
           status.textContent = order.status || "Ordered";
           li.appendChild(name);
           li.appendChild(status);
+          if (Number(order.price) > 0) {
+            const cost = document.createElement("strong");
+            cost.textContent = "₹" + chargeAmount(order.price);
+            li.appendChild(cost);
+          }
           orderSummaryList.appendChild(li);
         });
       }
@@ -1003,6 +1067,8 @@
       patient_education: $$(".dc-education-check:checked").map(function (box) { return box.value; }),
       mark_follow_up: Boolean(followUpCheck && followUpCheck.checked),
       follow_up_after: followUpSelect ? followUpSelect.value : "",
+      charge_mode: chargeMode,
+      custom_charge_percent: customChargePercent.toFixed(2),
       prescriptions: cleanPrescriptionsForSave(),
       orders: checkedOrders(),
     };

@@ -1,0 +1,18 @@
+<div class="dc-charge-control" aria-label="Patient charge rate">
+  <div class="dc-charge-heading">
+    <strong>Patient charge rate</strong>
+    <span>{% if kind == "prescription" %}Applied to actual pharmacy prices when medicines are prepared.{% else %}Applied to order charges at the billing desk.{% endif %}</span>
+  </div>
+  <div class="dc-charge-options" role="group" aria-label="Choose the share of normal cost the patient pays">
+    <button type="button" class="dc-charge-option" data-charge-option="c" aria-pressed="{% if consultation.charge_mode == 'c' %}true{% else %}false{% endif %}">C</button>
+    <button type="button" class="dc-charge-option" data-charge-option="c2" aria-pressed="{% if consultation.charge_mode == 'c2' %}true{% else %}false{% endif %}">C/2</button>
+    <button type="button" class="dc-charge-option" data-charge-option="c3" aria-pressed="{% if consultation.charge_mode == 'c3' %}true{% else %}false{% endif %}">C/3</button>
+    <button type="button" class="dc-charge-option" data-charge-option="c4" aria-pressed="{% if consultation.charge_mode == 'c4' %}true{% else %}false{% endif %}">C/4</button>
+    <label class="dc-charge-custom">
+      <span>Custom</span>
+      <input type="number" class="dc-charge-percent" min="0" max="100" step="0.01" value="{{ consultation.custom_charge_percent|floatformat:2 }}" aria-label="Patient pays this percentage of normal cost">
+      <span>%</span>
+    </label>
+  </div>
+  <p class="dc-charge-current" aria-live="polite">Patient pays {% if consultation.charge_mode == 'c2' %}50%{% elif consultation.charge_mode == 'c3' %}one third{% elif consultation.charge_mode == 'c4' %}25%{% elif consultation.charge_mode == 'custom' %}{{ consultation.custom_charge_percent|floatformat:2 }}%{% else %}100%{% endif %} of the normal cost.</p>
+</div>

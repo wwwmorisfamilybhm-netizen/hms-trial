@@ -131,19 +131,49 @@
   <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px;">
     <div>
       <h2 style="font-size:18px; margin:0 0 5px;">Pending Payments</h2>
-      <p style="font-size:13px; color:var(--muted); margin:0;">Registration, appointment, service and pharmacy charges awaiting payment</p>
+      <p style="font-size:13px; color:var(--muted); margin:0;">Known charges and prescriptions awaiting pharmacy pricing</p>
     </div>
-    <span class="badge" style="background:#fff0cf; color:#805400; font-weight:800;">{{ pending_bills|length }} PENDING</span>
+    <span class="badge" style="background:#fff0cf; color:#805400; font-weight:800;">{{ pending_groups|length }} PATIENT{{ pending_groups|length|pluralize }} · {{ pending_bills|length }} BILL{{ pending_bills|length|pluralize }}</span>
   </div>
-  {% if pending_bills %}
-    <div style="display:grid; gap:10px;">
-      {% for bill in pending_bills %}
-        <a href="{% url 'patient_bill_slip' bill.pk %}" style="display:grid; grid-template-columns:minmax(160px,1.2fr) minmax(150px,1fr) auto auto; align-items:center; gap:14px; padding:14px 16px; border:1px solid var(--line); border-radius:14px; color:var(--ink); text-decoration:none;">
-          <span><strong>{{ bill.patient.full_name }}</strong><small style="display:block; color:var(--muted); margin-top:4px;">UHID #{{ bill.patient.uhid|default:bill.patient.pk }}</small></span>
-          <span><small style="display:block; color:var(--muted);">Pending payment for</small><strong>{{ bill.description }}</strong></span>
-          <strong style="white-space:nowrap;">₹{{ bill.amount_due|floatformat:2 }}</strong>
-          <span class="btn btn-outline" style="font-size:12px; padding:8px 11px; white-space:nowrap;">Payment slip →</span>
-        </a>
+  {% if pending_groups %}
+    <div class="bill-pending-groups">
+      {% for group in pending_groups %}
+      <details class="bill-pending-group">
+        <summary>
+          <span><strong>{{ group.patient.full_name }}</strong><small>UHID #{{ group.patient.uhid|default:group.patient.pk }} · {{ group.bills|length }} priced bill{{ group.bills|length|pluralize }}{% if group.unpriced_prescriptions %} · {{ group.unpriced_prescriptions|length }} awaiting price{% endif %}</small></span>
+          <strong class="bill-group-total">₹{{ group.total|floatformat:2 }}<small>priced total</small></strong>
+          <span class="bill-group-expand">Details <span aria-hidden="true">⌄</span></span>
+        </summary>
+        <div class="bill-group-items">
+          {% for bill in group.bills %}
+          <div class="bill-group-item">
+            <div class="bill-group-item-head">
+              <span><strong>{{ bill.description }}</strong><small>{{ bill.get_source_display }} · {{ bill.bill_number }}</small></span>
+              <strong>₹{{ bill.amount_due|floatformat:2 }}</strong>
+            </div>
+            {% if bill.command_details %}
+            <ul class="bill-group-details">
+              {% for item in bill.command_details %}
+              <li><span>{{ item.name }} <small>{{ item.detail }}</small></span><span>₹{{ item.amount|floatformat:2 }}</span></li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+            {% if bill.discount %}<p class="bill-group-adjustment">Normal ₹{{ bill.amount|floatformat:2 }} · discount ₹{{ bill.discount|floatformat:2 }}</p>{% endif %}
+            <a class="btn btn-outline bill-group-slip" href="{% url 'patient_bill_slip' bill.pk %}">Payment slip →</a>
+          </div>
+          {% endfor %}
+          {% if group.unpriced_prescriptions %}
+          <div class="bill-group-item">
+            <strong>Prescription awaiting pharmacy pricing</strong>
+            <ul class="bill-group-details">
+              {% for rx in group.unpriced_prescriptions %}
+              <li><span>{{ rx.medicine_name }}{% if rx.prescribed_quantity %} <small>{{ rx.prescribed_quantity }} units</small>{% endif %}</span><span>Price pending</span></li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endif %}
+        </div>
+      </details>
       {% endfor %}
     </div>
   {% else %}
@@ -175,8 +205,28 @@
 </section>
 </div>
 <style>
+  .bill-pending-groups { display:grid; gap:10px; }
+  .bill-pending-group { border:1px solid var(--line); border-radius:14px; overflow:hidden; background:#fff; }
+  .bill-pending-group summary { display:flex; align-items:center; gap:14px; padding:14px 16px; cursor:pointer; list-style:none; }
+  .bill-pending-group summary::-webkit-details-marker { display:none; }
+  .bill-pending-group summary > span:first-child { flex:1; min-width:0; }
+  .bill-pending-group summary small, .bill-group-item-head small { display:block; margin-top:4px; color:var(--muted); font-size:12px; }
+  .bill-group-total { white-space:nowrap; font-size:17px; }
+  .bill-group-expand { color:#6352b5; font-size:12px; font-weight:800; white-space:nowrap; }
+  .bill-pending-group[open] { border-color:#c4b5fd; }
+  .bill-group-items { display:grid; gap:9px; padding:12px 16px 16px; border-top:1px solid var(--line); background:#faf9ff; }
+  .bill-group-item { padding:12px; border:1px solid var(--line); border-radius:11px; background:#fff; }
+  .bill-group-item-head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
+  .bill-group-item-head > strong { white-space:nowrap; }
+  .bill-group-details { display:grid; gap:5px; margin:10px 0 0; padding:8px 0 0 18px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
+  .bill-group-details li { display:flex; justify-content:space-between; gap:12px; }
+  .bill-group-details li small { color:var(--muted); }
+  .bill-group-adjustment { margin:9px 0 0; color:var(--muted); font-size:12px; }
+  .bill-group-slip { display:inline-block; margin-top:10px; font-size:12px; padding:7px 11px; }
   @media (max-width: 760px) {
     .billing-layout { grid-template-columns:1fr !important; }
+    .bill-pending-group summary { flex-wrap:wrap; }
+    .bill-group-total { margin-left:auto; }
   }
 </style>
 {% endblock %}

@@ -1,7 +1,8 @@
-from datetime import date
+from datetime import date, time
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from .storage import private_report_storage, report_upload_path, pharmacy_import_path
 
@@ -122,6 +123,8 @@ class Patient(models.Model):
         verbose_name="Assigned Doctor",
         help_text="Doctor account (created in Admin Console → Doctor Management) looking after this patient.",
     )
+    consultation_date = models.DateField(null=True, blank=True, verbose_name="Consultation date")
+    consultation_slot = models.TimeField(null=True, blank=True, verbose_name="Consultation slot")
 
     class Meta:
         ordering = ["-created_at"]
@@ -183,6 +186,37 @@ class RegistrationFeeSettings(models.Model):
 
     def __str__(self):
         return "Default registration fees"
+
+
+class ConsultationTimingSettings(models.Model):
+    """Working hours and slot length used when a doctor is allocated to a patient."""
+
+    slot_minutes = models.PositiveIntegerField(default=15, verbose_name="Slot length (minutes)")
+    day_start = models.TimeField(default=time(9, 0), verbose_name="Day starts")
+    day_end = models.TimeField(default=time(17, 0), verbose_name="Day ends")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Consultation timing settings"
+        verbose_name_plural = "Consultation timing settings"
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.slot_minutes < 5:
+            raise ValidationError({"slot_minutes": "Slot length must be at least 5 minutes."})
+        if self.day_start and self.day_end and self.day_end <= self.day_start:
+            raise ValidationError({"day_end": "Day end must be after day start."})
+
+    @classmethod
+    def current(cls):
+        """Return the singleton row, creating it with defaults on first use."""
+        settings = cls.objects.order_by("pk").first()
+        if settings is None:
+            settings = cls.objects.create()
+        return settings
+
+    def __str__(self):
+        return "Consultation timing settings"
 
 
 class AppointmentFeeSettings(models.Model):
@@ -447,6 +481,13 @@ class ConsultationSession(models.Model):
         FOLLOW_UP_SAME = "follow_up_same", "Follow-up (Same Problem)"
         FOLLOW_UP_DIFF = "follow_up_diff", "Follow-up (Different Problem)"
 
+    class ChargeMode(models.TextChoices):
+        FULL = "c", "C"
+        HALF = "c2", "C/2"
+        THIRD = "c3", "C/3"
+        QUARTER = "c4", "C/4"
+        CUSTOM = "custom", "Custom percentage"
+
     patient = models.ForeignKey(
         Patient, on_delete=models.CASCADE, related_name="consultations", verbose_name="Patient"
     )
@@ -472,6 +513,11 @@ class ConsultationSession(models.Model):
     )
     visit_type = models.CharField(
         max_length=20, choices=VisitType.choices, default=VisitType.NEW_PROBLEM, verbose_name="Visit Type"
+    )
+    charge_mode = models.CharField(max_length=8, choices=ChargeMode.choices, default=ChargeMode.FULL)
+    custom_charge_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("100.00"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
     )
 
     # Clinical Notes & Objective findings

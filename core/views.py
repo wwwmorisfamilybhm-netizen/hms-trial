@@ -471,7 +471,9 @@ def assign_doctor(request, patient_id):
     if not doctor_id:
         previous_doctor = patient.assigned_doctor
         patient.assigned_doctor = None
-        patient.save(update_fields=["assigned_doctor"])
+        patient.consultation_date = None
+        patient.consultation_slot = None
+        patient.save(update_fields=["assigned_doctor", "consultation_date", "consultation_slot"])
         if previous_doctor:
             OPDAuditEvent.objects.create(
                 patient=patient,
@@ -494,23 +496,70 @@ def assign_doctor(request, patient_id):
     if doctor is None:
         messages.error(request, "Select an active doctor account.")
         return _finish()
+    from datetime import datetime
+
+    from django.core.exceptions import ValidationError
+    from .consultation_timing import next_free_slot, set_consultation_timing
+
+    slot_date_raw = request.POST.get("slot_date", "").strip()
+    slot_time_raw = request.POST.get("slot_time", "").strip()
+    try:
+        slot_day = date.fromisoformat(slot_date_raw) if slot_date_raw else timezone.localdate()
+        slot_time = datetime.strptime(slot_time_raw, "%H:%M").time() if slot_time_raw else None
+        if slot_time is None:
+            slot_time = next_free_slot(doctor, slot_day, exclude_patient=patient)
+            if slot_time is None:
+                raise ValidationError("No free consultation slot is left for that doctor on this day.")
+        set_consultation_timing(patient, doctor, slot_day, slot_time)
+    except (ValueError, ValidationError) as exc:
+        messages.error(request, exc.messages[0] if isinstance(exc, ValidationError) else "Enter a valid date and time.")
+        return _finish()
+
     patient.assigned_doctor = doctor
-    patient.save(update_fields=["assigned_doctor"])
+    patient.save(update_fields=["assigned_doctor", "consultation_date", "consultation_slot"])
     specialty = doctor.profile.get_specialty_display() if doctor.profile.specialty else "General Medicine"
+    slot_label = f"{patient.consultation_date:%d %b %Y} at {patient.consultation_slot:%H:%M}"
     OPDAuditEvent.objects.create(
         patient=patient,
         actor=request.user,
         action="doctor_assigned",
         summary=(
-            f"Assigned to Dr. {doctor.get_full_name() or doctor.username} ({specialty})"
+            f"Assigned to Dr. {doctor.get_full_name() or doctor.username} ({specialty}) — {slot_label}"
         ),
-        details={"doctor_id": doctor.pk},
+        details={
+            "doctor_id": doctor.pk,
+            "consultation_date": str(patient.consultation_date),
+            "consultation_slot": patient.consultation_slot.strftime("%H:%M"),
+        },
     )
     messages.success(
         request,
-        f"{patient.full_name} assigned to {doctor.get_full_name() or doctor.username} — {specialty}.",
+        f"{patient.full_name} assigned to {doctor.get_full_name() or doctor.username} — {specialty}, {slot_label}.",
     )
     return _finish()
+
+
+@login_required(login_url="login")
+def consultation_free_slots_api(request):
+    """Open consultation start times for a doctor on a given date."""
+    from datetime import datetime
+
+    from .consultation_timing import free_slots
+
+    doctor_id = request.GET.get("doctor_id", "").strip()
+    doctor = get_user_model().objects.filter(
+        pk=doctor_id if doctor_id.isdigit() else None,
+        profile__designation=UserProfile.Designation.DOCTOR,
+        is_active=True,
+    ).first()
+    if doctor is None:
+        return JsonResponse({"ok": False, "error": "Select an active doctor account."}, status=400)
+    try:
+        day = datetime.strptime(request.GET.get("date", ""), "%Y-%m-%d").date()
+    except ValueError:
+        return JsonResponse({"ok": False, "error": "Enter a valid date."}, status=400)
+    slots = [slot.strftime("%H:%M") for slot in free_slots(doctor, day)]
+    return JsonResponse({"ok": True, "slots": slots})
 
 
 @login_required(login_url="login")
@@ -618,6 +667,8 @@ def bill_command_center(request):
         return denied
 
     from django.db.models import Exists, OuterRef, Q
+    from decimal import Decimal
+    from patients.models import ConsultationSession, PharmacyIssue, PharmacyIssueLine, PrescriptionItem
 
     query = request.GET.get("q", "").strip()
     pending_bills = PatientBill.objects.filter(
@@ -632,7 +683,68 @@ def bill_command_center(request):
             | Q(patient__phone__icontains=query)
             | Q(description__icontains=query)
         )
-    pending_bills = pending_bills.order_by("created_at")[:100]
+    pending_bills = list(
+        pending_bills.order_by("created_at", "pk").prefetch_related(
+            "service_orders", "pharmacy_issue__lines"
+        )
+    )
+    pending_groups_by_patient = {}
+    for bill in pending_bills:
+        group = pending_groups_by_patient.setdefault(bill.patient_id, {
+            "patient": bill.patient,
+            "bills": [],
+            "total": Decimal("0"),
+            "unpriced_prescriptions": [],
+        })
+        group["bills"].append(bill)
+        group["total"] += bill.amount_due
+        if bill.source == PatientBill.Source.SERVICE:
+            bill.command_details = [
+                {"name": order.name, "detail": order.get_order_type_display(), "amount": order.price or bill.amount}
+                for order in bill.service_orders.all()
+            ]
+        elif bill.source == PatientBill.Source.PHARMACY:
+            issue = getattr(bill, "pharmacy_issue", None)
+            bill.command_details = [
+                {"name": line.medicine_name, "detail": f"{line.quantity} units", "amount": line.total}
+                for line in issue.lines.all()
+            ] if issue else []
+        else:
+            bill.command_details = []
+
+    unpriced_prescriptions = (
+        PrescriptionItem.objects.filter(
+            released_at__isnull=False,
+            consultation__status=ConsultationSession.Status.COMPLETED,
+        )
+        .exclude(dispense_status=PrescriptionItem.DispenseStatus.CANCELLED)
+        .annotate(has_priced_issue=Exists(
+            PharmacyIssueLine.objects.filter(prescription_id=OuterRef("pk"))
+            .exclude(issue__status=PharmacyIssue.Status.CANCELLED)
+        ))
+        .filter(has_priced_issue=False)
+        .select_related("consultation__patient")
+        .order_by("consultation__patient_id", "consultation__created_at", "order_index", "pk")
+    )
+    if query:
+        unpriced_prescriptions = unpriced_prescriptions.filter(
+            Q(consultation__patient__first_name__icontains=query)
+            | Q(consultation__patient__second_name__icontains=query)
+            | Q(consultation__patient__last_name__icontains=query)
+            | Q(consultation__patient__uhid__icontains=query)
+            | Q(consultation__patient__phone__icontains=query)
+            | Q(medicine_name__icontains=query)
+        )
+    for rx in unpriced_prescriptions:
+        patient = rx.consultation.patient
+        group = pending_groups_by_patient.setdefault(patient.pk, {
+            "patient": patient,
+            "bills": [],
+            "total": Decimal("0"),
+            "unpriced_prescriptions": [],
+        })
+        group["unpriced_prescriptions"].append(rx)
+    pending_groups = list(pending_groups_by_patient.values())
     paid_bills = PatientBill.objects.filter(
         status=PatientBill.Status.PAID,
     ).select_related("patient", "created_by")
@@ -659,7 +771,6 @@ def bill_command_center(request):
     patient_id = request.GET.get("patient", "").strip()
     if patient_id.isdigit():
         selected_patient = Patient.objects.filter(pk=int(patient_id)).first()
-    from decimal import Decimal
     selected_patient_net = Decimal("0")
     if selected_patient:
         gross = (selected_patient.reg_fee or Decimal("0")) + (selected_patient.con_fee or Decimal("0"))
@@ -678,7 +789,6 @@ def bill_command_center(request):
             elif row.status == PatientBill.Status.PENDING:
                 selected_pending_total += row.amount_due
 
-    from patients.models import ConsultationSession
     post_consultation_count = (
         PatientBill.objects.filter(
             status=PatientBill.Status.PENDING,
@@ -693,6 +803,7 @@ def bill_command_center(request):
     return render(request, "core/bill_command_center.html", {
         "query": query,
         "pending_bills": pending_bills,
+        "pending_groups": pending_groups,
         "paid_bills": paid_bills,
         "patients": patients,
         "selected_patient": selected_patient,
@@ -721,14 +832,17 @@ def billing_console_placeholder(request, console_name, title):
 
 @login_required(login_url="login")
 def patient_bill_slip(request, bill_id):
-    """Display a printable pending-payment slip for one patient bill."""
+    """Display a printable patient bill and its payment controls."""
     denied = _require_registration_desk(request)
     if denied:
         return denied
-    bill = get_object_or_404(PatientBill.objects.select_related("patient", "created_by"), pk=bill_id)
+    bill = get_object_or_404(
+        PatientBill.objects.select_related("patient", "created_by", "paid_by", "consultation")
+        .prefetch_related("pharmacy_issue__lines"),
+        pk=bill_id,
+    )
     return render(request, "core/patient_bill_slip.html", {
         "bill": bill,
-        "payment_methods": PatientBill.PaymentMethod.choices,
         "user": request.user,
     })
 
@@ -865,6 +979,10 @@ def visit_billing(request, consultation_id):
     service_orders = list(
         consultation.orders.select_related("bill", "service_definition", "department").order_by("created_at")
     )
+    from .consultation_pricing import charged_amount
+    for order in service_orders:
+        base_price = order.price or (order.service_definition.price if order.service_definition_id else 0)
+        order.display_amount = order.bill.amount_due if order.bill_id else charged_amount(base_price, consultation)
     pharmacy_issues = list(
         consultation.pharmacy_issues.select_related("bill").prefetch_related("lines")
     )
@@ -963,7 +1081,7 @@ def _bill_as_whatsapp_text(bill):
     lines = [
         "*CAMS Hospital*",
         "",
-        f"*Payment Slip {bill.bill_number}*",
+        f"*{'Payment Receipt' if bill.status == PatientBill.Status.PAID and bill.payment_method != PatientBill.PaymentMethod.CREDIT else 'Patient Bill'} {bill.bill_number}*",
         f"Date: {created}",
         "",
         f"*Patient:* {patient.full_name}",
@@ -984,9 +1102,17 @@ def _bill_as_whatsapp_text(bill):
     lines += [
         f"Amount: ₹{bill.amount:,.2f}",
     ]
-    if bill.status == PatientBill.Status.PAID:
+    if bill.status == PatientBill.Status.PAID and bill.payment_method == PatientBill.PaymentMethod.CREDIT:
+        lines.append(f"*Amount on credit: ₹{bill.amount_due:,.2f}*")
+        lines += ["", "Status: Recorded on credit; no payment was collected at the counter."]
+    elif bill.status == PatientBill.Status.PAID:
         lines.append(f"*Amount paid: ₹{bill.amount_due:,.2f}*")
+        lines += ["", f"Payment type: {bill.get_payment_method_display() or 'Not specified'}"]
+        if bill.payment_reference:
+            lines.append(f"Reference: {bill.payment_reference}")
         lines += ["", "Status: Thank you — this payment has been received."]
+    elif bill.status == PatientBill.Status.CANCELLED:
+        lines += ["", "Status: CANCELLED"]
     else:
         lines.append(f"*Amount due: ₹{bill.amount_due:,.2f}*")
         lines += ["", "Status: PENDING PAYMENT"]
@@ -4331,6 +4457,7 @@ def doctor_consultation(request):
     secondary_diagnoses_text = ""
     patient_education = []
     last_visit = None
+    completed_visits = []
     doctor_name = request.user.get_full_name() or request.user.username
     doctor_specialty = "General Medicine"
     if getattr(request.user, "profile", None) and request.user.profile.specialty:
@@ -4338,6 +4465,11 @@ def doctor_consultation(request):
 
     if patient:
         now = timezone.now()
+        completed_visits = list(
+            ConsultationSession.objects.filter(
+                patient=patient, status=ConsultationSession.Status.COMPLETED
+            ).select_related("doctor").order_by("-created_at", "-pk")
+        )
 
         # Parse patient allergies
         allergies = []
@@ -4527,7 +4659,7 @@ def doctor_consultation(request):
                     matched_order_ids.add(existing.pk)
                 rows.append({
                     "name": name,
-                    "price": service_price_map.get(name.casefold(), 0),
+                    "price": (existing.price or service_price_map.get(name.casefold(), 0)) if existing else service_price_map.get(name.casefold(), 0),
                     "checked": bool(existing and existing.status != "Cancelled"),
                     "status": existing.status if existing else "",
                 })
@@ -4601,6 +4733,7 @@ def doctor_consultation(request):
         "query": query,
         "patient_ctx": patient_ctx,
         "last_visit": last_visit,
+        "completed_visits": completed_visits,
         "assessment": initial_assessment_data,
         "consultation": consultation,
         "prescriptions": prescriptions,
@@ -4630,6 +4763,40 @@ def doctor_consultation(request):
     })
 
 
+@login_required(login_url="login")
+def doctor_visit_pdf(request, consultation_id):
+    """A read-only clinical PDF for one completed consultation."""
+    from patients.models import ConsultationSession
+    from .visit_history_pdf import render_visit_pdf
+
+    role = normalize_designation(
+        getattr(getattr(request.user, "profile", None), "designation", None)
+        or request.session.get("designation")
+    )
+    if not request.user.is_superuser and role not in (
+        UserProfile.Designation.DOCTOR, UserProfile.Designation.ADMIN,
+    ):
+        raise PermissionDenied
+
+    visit = get_object_or_404(
+        ConsultationSession.objects.select_related("patient", "doctor").prefetch_related(
+            "prescriptions", "orders"
+        ),
+        pk=consultation_id,
+        status=ConsultationSession.Status.COMPLETED,
+    )
+    reports = accessible_reports(request.user).filter(
+        patient=visit.patient,
+        order__consultation=visit,
+        published_at__isnull=False,
+    ).order_by("report_date", "pk")
+    response = HttpResponse(render_visit_pdf(visit, reports), content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="visit-{visit.pk}.pdf"'
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
 @require_POST
 @login_required(login_url="login")
 @guarded_consultation_save
@@ -4637,6 +4804,7 @@ def save_consultation(request):
     """Async endpoint to save consultation session, diagnoses, orders and prescriptions."""
     import json
     from django.utils import timezone
+    from .consultation_pricing import parse_charge_selection
     from patients.models import (
         Patient, ConsultationSession, PrescriptionItem, ClinicalOrder, OPDAuditEvent, ServiceDefinition
     )
@@ -4699,6 +4867,10 @@ def save_consultation(request):
         return JsonResponse({"ok": False, "error": "Invalid consultation action."}, status=400)
     if action == "cancel" and consultation.prescriptions.filter(released_at__isnull=False).exclude(dispense_status="cancelled").exists():
         return JsonResponse({"ok": False, "error": "Cancel the unissued prescription balances before cancelling this consultation."}, status=400)
+    consultation.charge_mode, consultation.custom_charge_percent = parse_charge_selection(
+        payload.get("charge_mode", consultation.charge_mode),
+        payload.get("custom_charge_percent", consultation.custom_charge_percent),
+    )
     if action == "complete":
         consultation.status = ConsultationSession.Status.COMPLETED
     elif action == "cancel":
@@ -4820,6 +4992,8 @@ def save_consultation(request):
         "id": consultation.pk,
         "status": consultation.status,
         "status_display": consultation.get_status_display(),
+        "charge_mode": consultation.charge_mode,
+        "custom_charge_percent": str(consultation.custom_charge_percent),
         "prescriptions": [prescription_payload(rx) for rx in consultation.prescriptions.order_by("order_index", "id")],
     })
 

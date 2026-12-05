@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django import forms
+from django.utils import timezone
 
 from patients.models import AppointmentFeeSettings, Patient
 
@@ -35,6 +36,13 @@ class AppointmentForm(forms.ModelForm):
             lambda obj: f"{obj.full_name} ({obj.phone or 'no phone'})"
         )
         self.fields["duration_minutes"].initial = 30
+        self.fields["date"].widget.attrs.update({"min": timezone.localdate().isoformat()})
+        self.fields["start_time"].widget.attrs.update({"step": 300})
+        if not self.instance.pk:
+            now = timezone.localtime().replace(second=0, microsecond=0)
+            rounded = now + timedelta(minutes=(5 - now.minute % 5) % 5)
+            self.fields["date"].initial = rounded.date()
+            self.fields["start_time"].initial = rounded.time()
 
     def clean(self):
         cleaned = super().clean()
@@ -42,6 +50,9 @@ class AppointmentForm(forms.ModelForm):
         date = cleaned.get("date")
         start_time = cleaned.get("start_time")
         duration = cleaned.get("duration_minutes") or 30
+
+        if date and not self.instance.pk and date < timezone.localdate():
+            raise forms.ValidationError("Choose today or a future date for a new appointment.")
 
         if not (doctor and date and start_time):
             return cleaned

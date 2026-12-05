@@ -97,6 +97,7 @@ urlpatterns = [
     path("opd-assistant/referrals/", views.opd_referrals, name="opd_referrals"),
     path("opd-assistant/send-to-nurse/", views.nurse_send_to_queue, name="opd_send_to_nurse"),
     path("dashboard/patient/<int:patient_id>/assign-doctor/", views.assign_doctor, name="assign_doctor"),
+    path("api/consultation/free-slots/", views.consultation_free_slots_api, name="consultation_free_slots_api"),
     path("history/", views.history, name="history"),
     # ── Nurse portal (triage & nursing desk) ──
     path("nurse/", views.nurse_portal, name="nurse_portal"),
@@ -119,6 +120,7 @@ urlpatterns = [
     path("api/initial-assessment/requeue/", views.initial_assessment_requeue, name="initial_assessment_requeue"),
     path("doctor/patient-queue/", views.doctor_patient_queue, name="patient_queue"),
     path("doctor/consultation/", views.doctor_consultation, name="doctor_consultation"),
+    path("doctor/consultation/visits/<int:consultation_id>/pdf/", views.doctor_visit_pdf, name="doctor_visit_pdf"),
     path("api/consultation/save/", views.save_consultation, name="save_consultation"),
     path("api/consultation/drug-search/", views.drug_search_api, name="drug_search_api"),
     path("api/consultation/icd10-search/", views.icd10_search_api, name="icd10_search_api"),

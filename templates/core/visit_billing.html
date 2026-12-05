@@ -39,6 +39,7 @@
           <span>
             <strong>{{ bill.description }}</strong>
             <small style="display:block; color:var(--muted); margin-top:3px;">{{ bill.get_source_display }} · {{ bill.bill_number }}</small>
+            {% if bill.discount %}<small style="display:block; color:var(--muted); margin-top:3px;">Normal ₹{{ bill.amount|floatformat:2 }} · discount ₹{{ bill.discount|floatformat:2 }}</small>{% endif %}
           </span>
           <strong style="white-space:nowrap;">₹{{ bill.amount_due|floatformat:2 }}</strong>
         </div>
@@ -52,14 +53,14 @@
       <h3 style="font-size:14px; margin:22px 0 10px;">Service orders</h3>
       <div style="overflow-x:auto;">
         <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
-          <thead><tr style="text-align:left; color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.5px;"><th style="padding:7px 8px;">Service</th><th style="padding:7px 8px;">Department</th><th style="padding:7px 8px;">Status</th><th style="padding:7px 8px; text-align:right;">Price</th></tr></thead>
+          <thead><tr style="text-align:left; color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.5px;"><th style="padding:7px 8px;">Service</th><th style="padding:7px 8px;">Department</th><th style="padding:7px 8px;">Status</th><th style="padding:7px 8px; text-align:right;">Patient pays</th></tr></thead>
           <tbody>
             {% for order in service_orders %}
             <tr style="border-top:1px solid var(--line);">
               <td style="padding:8px;">{{ order.name }}</td>
               <td style="padding:8px; color:var(--muted);">{{ order.department.name|default:"—" }}</td>
               <td style="padding:8px;">{% if order.bill and order.bill.status == 'paid' %}Paid · released{% elif order.bill and order.bill.status == 'pending' %}Awaiting payment{% elif order.bill and order.bill.status == 'cancelled' %}Cancelled{% else %}No charge{% endif %}</td>
-              <td style="padding:8px; text-align:right;">₹{{ order.price|default:0|floatformat:2 }}</td>
+              <td style="padding:8px; text-align:right;">₹{{ order.display_amount|floatformat:2 }}</td>
             </tr>
             {% endfor %}
           </tbody>
@@ -78,6 +79,7 @@
         <ul style="margin:8px 0 0; padding-left:18px; color:var(--muted); font-size:12.5px;">
           {% for line in issue.lines.all %}<li>{{ line.medicine_name }} × {{ line.quantity }} · ₹{{ line.total|floatformat:2 }}</li>{% endfor %}
         </ul>
+        {% if issue.bill.discount %}<small style="display:block; margin-top:5px; color:var(--muted);">Rate adjustment −₹{{ issue.bill.discount|floatformat:2 }} from ₹{{ issue.bill.amount|floatformat:2 }}</small>{% endif %}
       </div>
       {% endfor %}
       {% endif %}

@@ -11,6 +11,7 @@ from patients.models import (
     PharmacySettings, PharmacySupplier, PharmacyPurchase, PharmacyPurchaseLine,
     PharmacySale, PharmacySaleLine, PharmacyReturn, StockTransfer, PharmacyAudit,
 )
+from .consultation_pricing import charge_discount
 
 
 def designation(user):
@@ -143,12 +144,19 @@ def sync_service_bills(*, user, consultation):
             ClinicalOrder.objects.filter(pk=order.pk).update(bill=None)
             order.bill = None
 
-        if order.bill_id:
-            continue
-
         price = order.price or (
             order.service_definition.price if order.service_definition_id else 0
         )
+        if order.bill_id:
+            # A pending service bill has not been paid or released for work.
+            # Keep its gross price snapshot and update only the payable share.
+            if order.bill.status == PatientBill.Status.PENDING:
+                new_discount = charge_discount(order.bill.amount, consultation)
+                if order.bill.discount != new_discount:
+                    PatientBill.objects.filter(pk=order.bill_id, status=PatientBill.Status.PENDING).update(discount=new_discount)
+                    order.bill.discount = new_discount
+            continue
+
         if not price or price <= 0:
             continue
 
@@ -158,6 +166,7 @@ def sync_service_bills(*, user, consultation):
             consultation=consultation,
             description=f"{order.name} · {consultation.visit_token}"[:200],
             amount=price,
+            discount=charge_discount(price, consultation),
             created_by=user,
         )
         ClinicalOrder.objects.filter(pk=order.pk).update(bill=bill)
@@ -393,7 +402,8 @@ def reserve_issue(*, user, consultation, entries, request_key):
         if remaining:
             raise ValidationError(f"Not enough available stock for {medicine.name}. Prepare a smaller quantity or receive stock.")
     bill.amount = total
-    PatientBill.objects.filter(pk=bill.pk).update(amount=total)
+    bill.discount = charge_discount(total, consultation)
+    PatientBill.objects.filter(pk=bill.pk).update(amount=total, discount=bill.discount)
     event(user, consultation.patient, "pharmacy_reserved", f"Pharmacy issue #{issue.pk} prepared", issue_id=issue.pk, bill_id=bill.pk)
     return issue
 

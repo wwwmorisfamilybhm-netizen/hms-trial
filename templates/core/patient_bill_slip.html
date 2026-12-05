@@ -1,84 +1,125 @@
 {% extends "base.html" %}
-
-{% block title %}Payment Slip {{ bill.bill_number }} — Cams HMS{% endblock %}
+{% block title %}Bill {{ bill.bill_number }} — Cams HMS{% endblock %}
 
 {% block heading %}
-  <div class="page-head print-controls" style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;">
-    <div><h1>Payment Slip</h1><p class="page-sub">{% if bill.status == "paid" %}This payment has been recorded as paid.{% else %}Print this slip for the patient. Payment remains pending until recorded separately.{% endif %}</p></div>
-    <div style="display:flex; gap:10px;">
-      <a href="{% url 'bill_command_center' %}" class="btn btn-outline">← Bill Command Center</a>
-      <a href="{% url 'bill_whatsapp' bill.pk %}" class="btn" style="background:#22c35e; color:#fff; font-weight:800; display:inline-flex; align-items:center; gap:8px;">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2Zm5.2 14.2c-.2.6-1.2 1.2-1.7 1.2-.4 0-1 .1-3-.9a12.4 12.4 0 0 1-5-4.4C6.9 11 7 9.8 7.2 9.2c.2-.6.8-1.1 1.2-1.2.3-.1.7-.1.9.1.2.1.5.1.7.5l.8 1.6c.1.3 0 .5-.1.7l-.5.6c-.2.2-.2.4-.1.6.4.8 1 1.4 1.6 1.8.3.2.6.5.9.6.2.1.4.1.6-.1l.8-.9c.2-.2.4-.2.6-.1l1.6.8c.3.1.5.3.5.5.1.2.1.6 0 .8Z"/></svg>
-        <span>Send on WhatsApp</span>
-      </a>
-      <button type="button" class="btn" onclick="window.print()">Print slip</button>
-    </div>
+<div class="page-head bill-page-head bill-screen-only">
+  <div><span class="bill-kicker">REGISTRATION DESK / BILLING</span><h1>Bill &amp; payment</h1><p class="page-sub">{{ bill.bill_number }} · {{ bill.patient.full_name }}</p></div>
+  <div class="bill-toolbar">
+    <a class="btn btn-outline" href="{% url 'bill_command_center' %}">← All bills</a>
+    <a class="btn btn-outline" href="{% url 'bill_whatsapp' bill.pk %}">Share on WhatsApp</a>
+    <button class="btn" type="button" onclick="window.print()">Print bill</button>
   </div>
+</div>
 {% endblock %}
 
 {% block content %}
-<article class="payment-slip">
-  <header class="slip-header">
-    <div class="slip-brand"><span class="slip-mark">+</span><div><strong>Cams HMS</strong><small>Medical Center</small></div></div>
-    <div class="slip-title"><span>PAYMENT SLIP</span><strong>{{ bill.bill_number }}</strong><small>{{ bill.created_at|date:"d M Y, h:i A" }}</small></div>
-  </header>
-  <div class="slip-status {% if bill.status == 'paid' %}paid{% endif %}">{% if bill.status == "paid" %}✓ PAID{% elif bill.status == "cancelled" %}CANCELLED{% else %}PENDING PAYMENT{% endif %}</div>
-  {% if bill.status != "cancelled" and bill.pharmacy_issue.status != "dispensed" %}
-  <div class="slip-actions" style="display:flex; gap:10px; margin:6px 0 0;">
-    <form method="post" action="{% url 'bill_set_status' bill.pk %}">
-      {% csrf_token %}
-      <input type="hidden" name="status" value="{% if bill.status == 'paid' %}pending{% else %}paid{% endif %}">
-      {% if bill.status == 'paid' %}
-        <button type="submit" class="btn btn-outline" style="font-size:12px; font-weight:750; padding:8px 16px; border-radius:99px;">
-          ↺ Mark as Pending
-        </button>
-      {% else %}
-        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; margin-bottom:8px;">
-          <label style="display:grid; gap:4px; font-size:11.5px; font-weight:700; color:#555;">Payment method
-            <select name="payment_method" style="padding:7px 9px; border:1px solid #dcdce2; border-radius:9px; font:inherit; font-size:12px;">
-              {% for value, label in payment_methods %}<option value="{{ value }}" {% if value == 'cash' %}selected{% endif %}>{{ label }}</option>{% endfor %}
-            </select>
-          </label>
-          <label style="display:grid; gap:4px; font-size:11.5px; font-weight:700; color:#555;">Reference (optional)
-            <input type="text" name="payment_reference" placeholder="UPI / card / receipt ref" style="padding:7px 9px; border:1px solid #dcdce2; border-radius:9px; font:inherit; font-size:12px;">
-          </label>
-        </div>
-        <button type="submit" class="btn" style="background:#16a34a; color:#fff; font-size:12px; font-weight:800; padding:8px 16px; border-radius:99px; border:none; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-          <span>Mark as Paid</span>
-        </button>
-      {% endif %}
-    </form>
-  </div>
-  {% endif %}
-  <section class="slip-patient">
-    <h2>{{ bill.patient.full_name }}</h2>
-    <div><span>Registration / UHID</span><strong>{{ bill.patient.uhid|default:bill.patient.pk }}</strong></div>
-    <div><span>Age &amp; gender</span><strong>{% if bill.patient.age %}{{ bill.patient.age }} years{% else %}—{% endif %} · {{ bill.patient.get_gender_display|default:"—" }}</strong></div>
-    <div><span>Phone</span><strong>{{ bill.patient.phone|default:"—" }}</strong></div>
-  </section>
-  <section class="slip-charge">
-    <div class="slip-charge-heading"><strong>Payment details</strong><span>{{ bill.get_source_display }}</span></div>
-    <div class="slip-description">{{ bill.description }}</div>
-    {% if bill.source == 'pharmacy' %}<div><a href="{% url 'pharmacy_issue' bill.pharmacy_issue.pk %}">Review pharmacy issue</a></div><table style="width:100%;text-align:left;font-size:13px"><thead><tr><th>Medicine</th><th>Units</th><th>Price</th><th>Total</th></tr></thead><tbody>{% for line in bill.pharmacy_issue.lines.all %}<tr><td>{{ line.medicine_name }}</td><td>{{ line.quantity }}</td><td>₹{{ line.unit_price }}</td><td>₹{{ line.total }}</td></tr>{% endfor %}</tbody></table>{% endif %}
-    <div class="slip-line"><span>Amount</span><strong>₹{{ bill.amount|floatformat:2 }}</strong></div>
-    <div class="slip-line"><span>Discount</span><strong>− ₹{{ bill.discount|floatformat:2 }}</strong></div>
-    <div class="slip-total"><span>Amount due</span><strong>₹{{ bill.amount_due|floatformat:2 }}</strong></div>
-  </section>
-  <footer class="slip-footer"><span>Created by {% if bill.created_by %}{{ bill.created_by.get_full_name|default:bill.created_by.username }}{% else %}Registration Desk{% endif %}</span><span>Thank you</span></footer>
-</article>
+<div class="bill-workspace">
+  <article class="bill-paper" aria-label="Bill {{ bill.bill_number }}">
+    <div class="bill-topline"></div>
+    <header class="bill-paper-head">
+      <div class="bill-brand"><span class="bill-brand-icon" aria-hidden="true">+</span><span><strong>Cams HMS</strong><small>MEDICAL CENTER</small></span></div>
+      <div class="bill-id"><small>{% if bill.status == 'paid' and bill.payment_method != 'credit' %}PAYMENT RECEIPT{% else %}PATIENT BILL{% endif %}</small><strong>{{ bill.bill_number }}</strong><span>Issued {{ bill.created_at|date:"d M Y · h:i A" }}</span></div>
+    </header>
+
+    <div class="bill-state {% if bill.status == 'paid' and bill.payment_method == 'credit' %}credit{% elif bill.status == 'paid' %}paid{% elif bill.status == 'cancelled' %}cancelled{% endif %}">
+      <span class="bill-state-mark" aria-hidden="true">{% if bill.status == 'paid' %}✓{% elif bill.status == 'cancelled' %}×{% else %}•{% endif %}</span>
+      <div><strong>{% if bill.status == 'paid' and bill.payment_method == 'credit' %}Recorded on credit{% elif bill.status == 'paid' %}Payment received{% elif bill.status == 'cancelled' %}Bill cancelled{% else %}Awaiting payment{% endif %}</strong><small>{% if bill.status == 'paid' and bill.payment_method == 'credit' %}No payment was collected at the counter.{% elif bill.status == 'paid' %}Collected {{ bill.paid_at|date:"d M Y · h:i A" }}{% elif bill.status == 'cancelled' %}This bill is no longer payable.{% else %}This bill is not a payment receipt.{% endif %}</small></div>
+    </div>
+
+    <section class="bill-parties" aria-label="Bill information">
+      <div><span class="bill-section-label">BILLED TO</span><strong class="bill-patient">{{ bill.patient.full_name }}</strong><span>UHID {{ bill.patient.uhid|default:bill.patient.pk }}</span>{% if bill.patient.phone %}<span>{{ bill.patient.phone }}</span>{% endif %}</div>
+      <div><span class="bill-section-label">BILL DETAILS</span><dl class="bill-details"><div><dt>Department</dt><dd>{{ bill.get_source_display }}</dd></div>{% if bill.consultation %}<div><dt>Visit</dt><dd>{{ bill.consultation.visit_token|default:"—" }}</dd></div>{% endif %}<div><dt>Date</dt><dd>{{ bill.created_at|date:"d M Y" }}</dd></div></dl></div>
+    </section>
+
+    <section class="bill-charges" aria-label="Charges">
+      <div class="bill-section-head"><h2>Charges</h2><span>All amounts in INR</span></div>
+      <div class="bill-table-scroll"><table class="bill-table">
+        <thead><tr><th scope="col">Description</th><th scope="col" class="num">Qty</th><th scope="col" class="num">Rate</th><th scope="col" class="num">Amount</th></tr></thead>
+        <tbody>
+          {% if bill.source == 'pharmacy' and bill.pharmacy_issue %}
+            {% for line in bill.pharmacy_issue.lines.all %}<tr><td><strong>{{ line.medicine_name }}</strong><small>Medicine</small></td><td class="num">{{ line.quantity }}</td><td class="num">₹{{ line.unit_price|floatformat:2 }}</td><td class="num">₹{{ line.total|floatformat:2 }}</td></tr>
+            {% empty %}<tr><td><strong>{{ bill.description }}</strong><small>{{ bill.get_source_display }}</small></td><td class="num">1</td><td class="num">₹{{ bill.amount|floatformat:2 }}</td><td class="num">₹{{ bill.amount|floatformat:2 }}</td></tr>{% endfor %}
+          {% else %}
+            <tr><td><strong>{{ bill.description }}</strong><small>{{ bill.get_source_display }}</small></td><td class="num">1</td><td class="num">₹{{ bill.amount|floatformat:2 }}</td><td class="num">₹{{ bill.amount|floatformat:2 }}</td></tr>
+          {% endif %}
+        </tbody>
+      </table></div>
+      {% if bill.source == 'pharmacy' and bill.pharmacy_issue %}<a class="bill-issue-link bill-screen-only" href="{% url 'pharmacy_issue' bill.pharmacy_issue.pk %}">View pharmacy issue ↗</a>{% endif %}
+    </section>
+
+    <section class="bill-summary" aria-label="Bill total">
+      <div class="bill-summary-note"><strong>Payment summary</strong><span>{% if bill.status == 'paid' and bill.payment_method == 'credit' %}Recorded as credit{% elif bill.status == 'paid' %}Transaction recorded{% elif bill.status == 'cancelled' %}Cancelled bill{% else %}Please pay at the billing counter{% endif %}</span></div>
+      <dl class="bill-totals"><div><dt>Subtotal</dt><dd>₹{{ bill.amount|floatformat:2 }}</dd></div><div><dt>Discount</dt><dd>− ₹{{ bill.discount|floatformat:2 }}</dd></div><div class="grand"><dt>{% if bill.status == 'paid' and bill.payment_method == 'credit' %}Amount on credit{% elif bill.status == 'paid' %}Amount received{% elif bill.status == 'cancelled' %}Bill total{% else %}Total payable{% endif %}</dt><dd>₹{{ bill.amount_due|floatformat:2 }}</dd></div></dl>
+    </section>
+
+    <section class="bill-payment-record" aria-label="Payment record"><h2>Payment record</h2>
+      {% if bill.status == 'paid' %}<dl><div><dt>Payment type</dt><dd>{{ bill.get_payment_method_display|default:"Not specified" }}</dd></div>{% if bill.payment_reference %}<div><dt>Reference</dt><dd>{{ bill.payment_reference }}</dd></div>{% endif %}<div><dt>Recorded on</dt><dd>{{ bill.paid_at|date:"d M Y · h:i A"|default:"—" }}</dd></div><div><dt>Recorded by</dt><dd>{% if bill.paid_by %}{{ bill.paid_by.get_full_name|default:bill.paid_by.username }}{% else %}—{% endif %}</dd></div></dl>
+      {% else %}<p>{% if bill.status == 'cancelled' %}No payment is due for this cancelled bill.{% else %}No payment has been recorded against this bill.{% endif %}</p>{% endif %}
+    </section>
+    <footer class="bill-paper-foot"><span>Prepared by {% if bill.created_by %}{{ bill.created_by.get_full_name|default:bill.created_by.username }}{% else %}Registration Desk{% endif %}</span><span>Thank you for choosing Cams HMS.</span></footer>
+  </article>
+
+  <aside class="bill-panel bill-screen-only" aria-label="Payment controls">
+    <span class="bill-kicker">COUNTER ACTION</span>
+    {% if bill.status == 'pending' %}
+      <h2>Take payment</h2><p class="bill-panel-intro">Choose how this bill will be settled, then record the transaction.</p>
+      <div class="bill-panel-amount"><span>Amount to record</span><strong>₹{{ bill.amount_due|floatformat:2 }}</strong></div>
+      <form method="post" action="{% url 'bill_set_status' bill.pk %}" id="bill-payment-form">{% csrf_token %}<input type="hidden" name="status" value="paid">
+        <fieldset class="bill-methods"><legend>Payment type</legend><div class="bill-method-grid">
+          <label class="bill-method"><input type="radio" name="payment_method" value="cash" checked><span><b aria-hidden="true">₹</b><strong>Cash</strong><small>At counter</small></span></label>
+          <label class="bill-method"><input type="radio" name="payment_method" value="card"><span><b aria-hidden="true">▣</b><strong>Card</strong><small>Debit / credit</small></span></label>
+          <label class="bill-method"><input type="radio" name="payment_method" value="upi"><span><b aria-hidden="true">↗</b><strong>UPI</strong><small>Digital transfer</small></span></label>
+          <label class="bill-method"><input type="radio" name="payment_method" value="credit"><span><b aria-hidden="true">◷</b><strong>Credit</strong><small>Pay later</small></span></label>
+        </div><label class="bill-method bill-other"><input type="radio" name="payment_method" value="other"><span><strong>Other method</strong><small>Record another payment type</small></span></label></fieldset>
+        <label class="bill-reference-label" for="bill-payment-reference">Reference <span>(optional)</span></label><input id="bill-payment-reference" name="payment_reference" type="text" maxlength="100" autocomplete="off" placeholder="Receipt or transaction reference">
+        <p class="bill-method-help" id="bill-method-help">Confirm the cash amount received before recording.</p>
+        <button class="bill-submit" type="submit" id="bill-submit">Record cash payment <span aria-hidden="true">→</span></button>
+      </form><p class="bill-footnote">Recording updates this bill. Collected payments appear as a receipt.</p>
+    {% elif bill.status == 'paid' %}
+      <h2>{% if bill.payment_method == 'credit' %}Credit recorded{% else %}Payment complete{% endif %}</h2><p class="bill-panel-intro">{% if bill.payment_method == 'credit' %}This bill was recorded as credit. No cash was collected at the counter.{% else %}This transaction is recorded and ready to print or share.{% endif %}</p>
+      <div class="bill-panel-amount"><span>{% if bill.payment_method == 'credit' %}On credit{% else %}Recorded amount{% endif %}</span><strong>₹{{ bill.amount_due|floatformat:2 }}</strong></div>
+      <div class="bill-record-summary"><span>Payment type</span><strong>{{ bill.get_payment_method_display|default:"Not specified" }}</strong>{% if bill.payment_reference %}<span>Reference</span><strong>{{ bill.payment_reference }}</strong>{% endif %}</div>
+      {% if bill.pharmacy_issue.status != 'dispensed' %}<form method="post" action="{% url 'bill_set_status' bill.pk %}" class="bill-reset">{% csrf_token %}<input type="hidden" name="status" value="pending"><button type="submit">Reopen as pending</button></form>{% endif %}
+    {% else %}<h2>Bill cancelled</h2><p class="bill-panel-intro">This bill has been cancelled and cannot be paid.</p>{% endif %}
+  </aside>
+</div>
+
 <style>
-  .payment-slip{max-width:720px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:24px;padding:34px;box-shadow:0 12px 40px rgba(25,25,35,.08);color:#202024}
-  .slip-header{display:flex;justify-content:space-between;align-items:center;padding-bottom:24px;border-bottom:1px dashed #c9c9d4;gap:18px}
-  .slip-brand{display:flex;align-items:center;gap:12px}.slip-brand strong,.slip-brand small{display:block}.slip-brand strong{font-size:19px}.slip-brand small{color:#777;margin-top:3px}
-  .slip-mark{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#d6f25f;font-size:30px;font-weight:800}
-  .slip-title{text-align:right}.slip-title span,.slip-title strong,.slip-title small{display:block}.slip-title span{font-size:12px;letter-spacing:1.5px;color:#666}.slip-title strong{font-size:17px;margin:4px 0}.slip-title small{color:#777}
-  .slip-status{display:inline-block;margin:22px 0 8px;padding:7px 12px;background:#fff0cf;color:#805400;border-radius:99px;font-size:11px;font-weight:800;letter-spacing:.6px}
-  .slip-status.paid{background:#dcfce7;color:#166534}
-  .slip-patient h2{font-size:23px;margin:8px 0 16px}.slip-patient>div,.slip-line,.slip-total{display:flex;justify-content:space-between;gap:18px;padding:10px 0}.slip-patient>div span,.slip-line span{color:#686873}.slip-patient>div{border-bottom:1px solid #eee}
-  .slip-charge{margin-top:24px;padding:20px;border-radius:16px;background:#f8f8fb}.slip-charge-heading{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:1px solid #dedee7}.slip-charge-heading span{font-size:12px;color:#686873}.slip-description{padding:15px 0;font-weight:700}.slip-line{padding:6px 0;font-size:14px}.slip-total{margin-top:10px;padding-top:15px;border-top:1px solid #c9c9d4;font-size:18px;font-weight:800}
-  .slip-footer{display:flex;justify-content:space-between;gap:12px;margin-top:25px;padding-top:15px;border-top:1px dashed #c9c9d4;color:#686873;font-size:12px}
-  @media print{.sidebar,.topbar,.print-controls,.messages,.slip-actions{display:none!important}.app,.main{display:block!important;width:100%!important;margin:0!important;padding:0!important}.content,.main-content{padding:0!important;margin:0!important}.payment-slip{max-width:none;border:1px solid #aaa;border-radius:0;box-shadow:none;margin:0;padding:24px;break-inside:avoid}body{background:#fff!important}}
-  @page{size:A4;margin:18mm}
+  .bill-page-head{align-items:center}.bill-kicker{display:block;color:#657e80;font-size:10px;font-weight:800;letter-spacing:.14em;margin-bottom:7px}.bill-toolbar{display:flex;gap:9px;flex-wrap:wrap}.bill-toolbar .btn{white-space:nowrap}.bill-toolbar button{background:#173b40;border-color:#173b40}
+  .bill-workspace{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:24px;align-items:start}.bill-paper{overflow:hidden;background:#fff;border:1px solid #e1e6e5;border-radius:18px;box-shadow:0 18px 45px rgba(30,47,51,.06);color:#193137}.bill-topline{height:7px;background:#173b40}.bill-paper-head{display:flex;justify-content:space-between;gap:22px;padding:30px 34px 26px}.bill-brand{display:flex;align-items:center;gap:11px}.bill-brand-icon{display:grid;place-items:center;width:43px;height:43px;border-radius:12px;background:#d6f25f;color:#193137;font-size:33px;font-weight:800;line-height:1}.bill-brand strong,.bill-brand small,.bill-id>*{display:block}.bill-brand strong{font-size:20px;letter-spacing:-.04em}.bill-brand small{font-size:9px;font-weight:800;letter-spacing:.15em;color:#708080;margin-top:2px}.bill-id{text-align:right}.bill-id small{font-size:10px;font-weight:800;letter-spacing:.15em;color:#6b7a7d}.bill-id strong{font-size:20px;letter-spacing:-.02em;margin:4px 0}.bill-id span{font-size:11px;color:#69777b}
+  .bill-state{display:flex;align-items:center;gap:11px;margin:0 34px 27px;padding:12px 14px;border-radius:11px;background:#fff7e7;color:#79540e}.bill-state.paid{background:#eaf8ef;color:#185b38}.bill-state.credit{background:#edf2fb;color:#31527d}.bill-state.cancelled{background:#f8eded;color:#853333}.bill-state-mark{display:grid;place-items:center;flex:none;width:27px;height:27px;border-radius:50%;background:currentColor;font-size:0}.bill-state-mark::after{content:'•';font-size:22px;color:#fff}.bill-state.paid .bill-state-mark::after,.bill-state.credit .bill-state-mark::after{content:'✓';font-size:14px}.bill-state.cancelled .bill-state-mark::after{content:'×';font-size:20px}.bill-state strong,.bill-state small{display:block}.bill-state strong{font-size:12px}.bill-state small{font-size:11px;opacity:.85;margin-top:2px}
+  .bill-parties{display:grid;grid-template-columns:1fr 1fr;gap:25px;padding:0 34px 27px}.bill-parties>div{display:flex;flex-direction:column;align-items:flex-start;gap:5px}.bill-section-label{font-size:10px;font-weight:800;letter-spacing:.13em;color:#748184;margin-bottom:7px}.bill-patient{font-size:18px;line-height:1.2}.bill-parties>div>span:not(.bill-section-label){font-size:12px;color:#65777a}.bill-details{margin:0;width:100%;font-size:12px}.bill-details div{display:flex;justify-content:space-between;gap:12px;margin:0 0 7px}.bill-details dt{color:#728084}.bill-details dd{margin:0;font-weight:700;text-align:right}
+  .bill-charges{padding:0 34px}.bill-section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #dce4e4;padding:22px 0 15px}.bill-section-head h2,.bill-payment-record h2{font-size:14px;margin:0;color:#193137}.bill-section-head span{font-size:11px;color:#738185}.bill-table-scroll{overflow-x:auto}.bill-table{width:100%;border-collapse:collapse;font-size:12px}.bill-table th{padding:10px 8px;background:#f1f5f4;color:#66797a;text-align:left;text-transform:uppercase;letter-spacing:.08em;font-size:9px}.bill-table td{padding:15px 8px;border-bottom:1px solid #e9eeee;vertical-align:top}.bill-table td strong,.bill-table td small{display:block}.bill-table td small{font-size:10px;color:#788587;margin-top:3px}.bill-table .num{text-align:right;white-space:nowrap}.bill-issue-link{display:inline-block;margin-top:10px;color:#356d74;font-weight:700;font-size:11px;text-decoration:none}
+  .bill-summary{display:grid;grid-template-columns:1fr minmax(230px,58%);gap:16px;padding:25px 34px 26px}.bill-summary-note strong,.bill-summary-note span{display:block}.bill-summary-note strong{font-size:12px}.bill-summary-note span{color:#798789;font-size:11px;margin-top:5px;line-height:1.45}.bill-totals{margin:0}.bill-totals>div{display:flex;justify-content:space-between;gap:14px;font-size:12px;margin-bottom:11px}.bill-totals dt{color:#657578}.bill-totals dd{margin:0;font-weight:700;white-space:nowrap}.bill-totals .grand{align-items:baseline;border-top:1px solid #d5dfdf;margin:2px 0 0;padding-top:15px;font-size:16px}.grand dt{color:#193137;font-weight:800}.grand dd{font-size:23px;letter-spacing:-.04em;color:#173b40}
+  .bill-payment-record{margin:0 34px;padding:21px 0;border-top:1px dashed #cbd8d8}.bill-payment-record dl{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;margin:16px 0 0}.bill-payment-record dl div{min-width:0}.bill-payment-record dt{font-size:10px;color:#758487}.bill-payment-record dd{font-size:12px;font-weight:700;margin:4px 0 0;overflow-wrap:anywhere}.bill-payment-record p{font-size:11px;color:#758487;margin:12px 0 0}.bill-paper-foot{display:flex;justify-content:space-between;gap:14px;padding:17px 34px;background:#f6f8f7;color:#748183;font-size:10px;line-height:1.4}
+  .bill-panel{background:#fff;border:1px solid #e2e7e5;border-radius:18px;padding:24px;box-shadow:0 16px 38px rgba(30,47,51,.05)}.bill-panel h2{font-size:20px;letter-spacing:-.04em;margin:0 0 6px}.bill-panel-intro{color:#718083;font-size:12px;line-height:1.5;margin:0 0 21px}.bill-panel-amount{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:15px;background:#eff5f3;border:1px solid #dce9e5;border-radius:11px;margin-bottom:22px}.bill-panel-amount span{font-size:11px;color:#637678}.bill-panel-amount strong{font-size:23px;letter-spacing:-.05em;color:#173b40;white-space:nowrap}.bill-methods{padding:0;margin:0;border:0}.bill-methods legend,.bill-reference-label{font-size:12px;font-weight:800;color:#253b3f;margin-bottom:10px}.bill-method-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.bill-method{display:block;cursor:pointer;position:relative}.bill-method input{position:absolute;opacity:0;width:1px;height:1px}.bill-method>span{display:flex;flex-direction:column;gap:2px;padding:12px;min-height:91px;border:1.5px solid #dce5e4;border-radius:11px;background:#fff;transition:border-color .15s,background .15s,box-shadow .15s}.bill-method input:checked+span{background:#f0f7e0;border-color:#8bad45;box-shadow:0 0 0 2px rgba(166,194,79,.14)}.bill-method input:focus-visible+span{outline:3px solid #315f72;outline-offset:2px}.bill-method b{font-size:17px;line-height:1;color:#3d6c6a;margin-bottom:6px}.bill-method strong{font-size:12px}.bill-method small{font-size:10px;color:#718083}.bill-other{margin-top:9px}.bill-other>span{min-height:0;padding:11px 12px}.bill-reference-label{display:block;margin:20px 0 7px}.bill-reference-label span{color:#829092;font-weight:500}.bill-panel input[type=text]{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #d2dddd;border-radius:9px;font:inherit;font-size:12px;background:#fff;color:#1c3438}.bill-panel input[type=text]:focus{outline:2px solid #7da6a3;outline-offset:1px}.bill-method-help{color:#708083;font-size:11px;line-height:1.45;margin:9px 0 18px;min-height:31px}.bill-submit{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:13px 14px;border:0;border-radius:10px;background:#173b40;color:#fff;font:inherit;font-size:12px;font-weight:800;cursor:pointer}.bill-submit:hover{background:#28565b}.bill-submit span{font-size:17px;line-height:1}.bill-footnote{font-size:10px;color:#8a9596;line-height:1.5;margin:15px 0 0}.bill-record-summary{display:grid;grid-template-columns:1fr auto;gap:10px;font-size:12px;padding:3px 0 14px}.bill-record-summary span{color:#738184}.bill-record-summary strong{text-align:right;overflow-wrap:anywhere}.bill-reset{border-top:1px solid #e4eaea;padding-top:15px}.bill-reset button{border:0;background:none;color:#576c70;font:inherit;font-weight:700;font-size:11px;padding:0;cursor:pointer;text-decoration:underline}
+  @media(max-width:1080px){.bill-workspace{grid-template-columns:minmax(0,1fr) 300px;gap:15px}.bill-paper-head,.bill-parties,.bill-charges,.bill-summary{padding-left:24px;padding-right:24px}.bill-state{margin-left:24px;margin-right:24px}.bill-payment-record{margin-left:24px;margin-right:24px}.bill-paper-foot{padding-left:24px;padding-right:24px}}
+  @media(max-width:850px){.bill-workspace{grid-template-columns:1fr}.bill-panel{order:-1}.bill-method-grid{grid-template-columns:repeat(4,1fr)}}
+  @media(max-width:620px){.bill-toolbar{width:100%}.bill-toolbar .btn{flex:1;text-align:center;font-size:12px}.bill-paper-head{padding-top:22px}.bill-parties{gap:18px}.bill-summary{grid-template-columns:1fr}.bill-summary-note{display:none}.bill-method-grid{grid-template-columns:1fr 1fr}.bill-paper-foot{flex-direction:column;gap:3px}}
+  @media(max-width:420px){.bill-paper-head{display:block}.bill-id{text-align:left;margin-top:22px}.bill-parties{grid-template-columns:1fr}.bill-table{min-width:390px}.bill-payment-record dl{grid-template-columns:1fr}}
+  @media print{@page{size:A4;margin:15mm}.sidebar,.topbar,.bill-screen-only,.messages,.nav-mobile-toggle{display:none!important}html,body,.app,.main,.container{display:block!important;width:100%!important;max-width:none!important;min-height:0!important;margin:0!important;padding:0!important;background:#fff!important}.bill-workspace{display:block!important}.bill-paper{display:block!important;width:100%;max-width:none;border:0;border-radius:0;box-shadow:none;overflow:visible;print-color-adjust:exact;-webkit-print-color-adjust:exact}.bill-topline{height:5px}.bill-paper-head{padding-top:20px}.bill-state,.bill-parties,.bill-charges,.bill-summary,.bill-payment-record,.bill-paper-foot{break-inside:avoid}.bill-paper-foot{margin-top:20px}}
 </style>
+<script>
+  (function () {
+    const form = document.getElementById('bill-payment-form');
+    if (!form) return;
+    const reference = document.getElementById('bill-payment-reference');
+    const help = document.getElementById('bill-method-help');
+    const button = document.getElementById('bill-submit');
+    const details = {
+      cash: ['Receipt or transaction reference', 'Confirm the cash amount received before recording.', 'Record cash payment'],
+      card: ['Card transaction / terminal reference', 'Use the terminal reference when available.', 'Record card payment'],
+      upi: ['UPI transaction ID', 'Use the UPI transaction ID when available.', 'Record UPI payment'],
+      credit: ['Approval or account reference', 'This records the bill on credit; no cash is collected.', 'Record on credit'],
+      other: ['Payment reference', 'Enter a reference if one was provided.', 'Record payment']
+    };
+    form.addEventListener('change', function (event) {
+      if (event.target.name !== 'payment_method') return;
+      const selected = details[event.target.value] || details.other;
+      reference.placeholder = selected[0];
+      help.textContent = selected[1];
+      button.innerHTML = selected[2] + ' <span aria-hidden="true">→</span>';
+    });
+  }());
+</script>
 {% endblock %}

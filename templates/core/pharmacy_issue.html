@@ -31,6 +31,7 @@
       <td>{% for allocation in line.allocations.all %}<a href="{% url 'pharmacy_batch_detail' allocation.batch_id %}">{{ allocation.batch.batch_number }}</a> · {{ allocation.batch.expiry_date|date:'d M Y' }} · {{ allocation.quantity }} units<br>{% endfor %}</td>
       <td>{{ line.quantity }} {{ line.medicine.unit }}</td><td>₹{{ line.unit_price }}</td><td>₹{{ line.total|floatformat:2 }}</td></tr>
   {% endfor %}</tbody></table></div>
+  {% if issue.bill.discount %}<div class="ops-total">Normal price ₹{{ issue.bill.amount|floatformat:2 }} · Rate adjustment −₹{{ issue.bill.discount|floatformat:2 }}</div>{% endif %}
   <div class="ops-total">Total ₹{{ issue.bill.amount_due|floatformat:2 }}</div>
   {% if issue.dispensed_at %}<p>Handed over by {% firstof issue.dispensed_by.get_full_name issue.dispensed_by.username '—' %} · {{ issue.dispensed_at|date:'d M Y H:i' }}</p>{% endif %}
   {% if other_dues %}<p class="ops-warning">Other patient dues are outstanding. Handover depends on payment of this issue’s bill.</p>{% endif %}

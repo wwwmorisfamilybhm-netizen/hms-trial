@@ -1,6 +1,6 @@
 .pharmacy-page { --ph-teal: #106b64; --ph-line: #e4e1eb; --ph-muted: #615e70; background: #f5f4fa; }
 .pharmacy-page .main, .pharmacy-page .container { min-width: 0; }
-.pharmacy-page .container { width: 100%; max-width: 1540px; margin-inline: auto; }
+.pharmacy-page .container { width: 100%; max-width: 1840px; margin-inline: auto; }
 .ph-head, .ph-panel-head, .ph-line, .ph-rx header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .ph-head { width: 100%; padding-block: 6px 12px; }
 .ph-kicker { margin: 0 0 4px; color: var(--ph-teal); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: .72rem; }
@@ -894,7 +894,8 @@ a.ph-kpi:hover { transform: translateY(-2px); border-color: var(--kpi-tone, var(
 
 /* ── POS workstation ───────────────────────────────────────────────────── */
 .ph-pos { gap: 18px; }
-.ph-pos-main { min-height: 0; }
+.ph-pos-main { min-height: 0; display: flex; flex-direction: column; align-self: stretch; }
+.ph-pos-main .ph-pos-results { flex: 1 1 auto; }
 .ph-pos-search { position: sticky; top: 8px; z-index: 3; background: #fff; padding-bottom: 10px; }
 .ph-pos-search input { border-radius: 12px; }
 .ph-pos-results tbody tr { cursor: default; }
