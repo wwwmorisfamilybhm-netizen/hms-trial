@@ -153,6 +153,38 @@
     line-height: 1.05;
   }
 
+  .card-token-strip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: #f4f3fb;
+    border: 1px solid #d8d4e7;
+    color: #202024;
+  }
+  .card-token-strip span:first-child {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    color: #6b667c;
+    text-transform: uppercase;
+  }
+  .card-token-strip strong {
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: -0.5px;
+    color: #4f7a12;
+  }
+  .card-token-strip span:last-child {
+    font-size: 10px;
+    font-weight: 700;
+    color: #52525b;
+  }
+
   /* Card Body */
   .cute-card-body {
     padding: 20px 24px 22px;
@@ -338,6 +370,13 @@
         <span class="mr-tag">Medical Record No.</span>
         <span class="mr-digits">#{{ patient.uhid|default:patient.id }}</span>
       </div>
+      {% if appointment and appointment.token_number %}
+        <div class="card-token-strip">
+          <span>Token</span>
+          <strong>#{{ appointment.token_number }}</strong>
+          <span>{{ appointment.start_time|time:"h:i A" }} · {{ appointment.date|date:"d M Y" }}{% if appointment.doctor %} · Dr. {{ appointment.doctor.get_full_name|default:appointment.doctor.username }}{% endif %}</span>
+        </div>
+      {% endif %}
     </div>
 
     {# ── BODY: Patient Photo, Name, Core Info & Billing Info ── #}

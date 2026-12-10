@@ -1052,6 +1052,7 @@
     return {
       patient_id: patientId,
       consultation_id: consultationId,
+      admission_id: form.dataset.admissionId || null,
       action: action,
       visit_type: visitType ? visitType.value : "new_problem",
       clinical_note: value("clinicalNoteText"),

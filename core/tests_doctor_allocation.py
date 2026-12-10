@@ -183,3 +183,49 @@ class ConsultationTimingTests(TestCase):
         response = self.client.get(reverse("consultation_free_slots_api"),
                                    {"doctor_id": self.doctor.pk, "date": str(self.future)})
         self.assertEqual(response.json()["slots"], ["09:00", "09:30", "10:00", "10:30"])
+
+
+class DashboardDoctorLoadingTests(TestCase):
+    """Dashboards load only active Admin-designated doctor login accounts."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.desk = User.objects.create_user(username="loading_desk")
+        self.desk.profile.designation = UserProfile.Designation.REGISTRATION_DESK
+        self.desk.profile.save()
+        self.active = User.objects.create_user(
+            username="assignable_doctor", first_name="AssignAble", last_name="Rao"
+        )
+        self.active.profile.designation = UserProfile.Designation.DOCTOR
+        self.active.profile.save()
+        self.inactive = User.objects.create_user(
+            username="inactive_doctor_x", first_name="InactiveDoc", is_active=False
+        )
+        self.inactive.profile.designation = UserProfile.Designation.DOCTOR
+        self.inactive.profile.save()
+        self.opd = User.objects.create_user(username="opd_nondoctor", first_name="DeskOnly")
+        self.opd.profile.designation = UserProfile.Designation.OPD_ASSISTANT
+        self.opd.profile.save()
+
+    def test_reception_dashboard_roster_only_lists_active_admin_doctors(self):
+        self.client.force_login(self.desk)
+        response = self.client.get(reverse("reception_dashboard"))
+        self.assertContains(response, "Dr. AssignAble Rao")
+        self.assertNotContains(response, "InactiveDoc")
+        self.assertNotContains(response, "inactive_doctor_x")
+        self.assertNotContains(response, "DeskOnly")
+        self.assertNotContains(response, "opd_nondoctor")
+        self.assertEqual(
+            [doctor.pk for doctor in response.context["available_doctors"]],
+            [self.active.pk],
+        )
+
+    def test_doctor_dashboard_accounts_only_active_admin_doctors(self):
+        self.client.force_login(self.active)
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [doctor.pk for doctor in response.context["doctor_accounts"]],
+            [self.active.pk],
+        )
+        self.assertEqual(response.context["total_doctors"], 1)

@@ -1,0 +1,9 @@
+<div class="nav-section-label">Inpatient</div>
+<a href="{% url 'opd_inpatient_dashboard' %}" class="nav-item{% if section == 'patients' %} active{% endif %}"><span class="nav-label">Patients</span></a>
+<a href="{% url 'inpatient_admissions' %}" class="nav-item{% if section == 'admissions' %} active{% endif %}"><span class="nav-label">Admissions</span></a>
+<a href="{% url 'inpatient_beds' %}" class="nav-item{% if section == 'beds' %} active{% endif %}"><span class="nav-label">Beds</span></a>
+<a href="{% url 'inpatient_tasks' %}" class="nav-item{% if section == 'tasks' %} active{% endif %}"><span class="nav-label">Care Tasks</span></a>
+<a href="{% url 'inpatient_handovers' %}" class="nav-item{% if section == 'handovers' %} active{% endif %}"><span class="nav-label">Handovers</span></a>
+<a href="{% url 'inpatient_discharges' %}" class="nav-item{% if section == 'discharges' %} active{% endif %}"><span class="nav-label">Discharges</span></a>
+{% if ip_doctor %}<a href="{% url 'dashboard' %}" class="nav-item"><span class="nav-label">Doctor dashboard</span></a>{% endif %}
+{% if ip_admin %}<a href="{% url 'admin:inpatient_ward_changelist' %}" class="nav-item"><span class="nav-label">Ward setup</span></a><a href="{% url 'admin_dashboard' %}" class="nav-item"><span class="nav-label">Admin dashboard</span></a>{% endif %}

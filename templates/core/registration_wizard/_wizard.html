@@ -1,0 +1,33 @@
+{% load static %}
+<dialog id="registrationWizard"
+        class="rw-dialog"
+        aria-labelledby="rwWizardTitle"
+        data-start-url="{% url 'registration_wizard_start' %}"
+        data-slots-url="{% url 'registration_wizard_slots' %}">
+  <div class="rw-shell" data-step="register">
+    <header class="rw-header">
+      <div class="rw-header-brand">
+        <span class="rw-header-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </span>
+        <div>
+          <span class="rw-kicker">REGISTRATION DESK COUNTER</span>
+          <strong id="rwWizardTitle">New patient registration</strong>
+        </div>
+      </div>
+      <ol class="rw-stepper" aria-label="Registration progress">
+        <li class="is-current" data-step-label="register"><span>1</span><em>Register</em></li>
+        <li data-step-label="appointment"><span>2</span><em>Appointment</em></li>
+        <li data-step-label="payment"><span>3</span><em>Payment</em></li>
+      </ol>
+      <button type="button" class="rw-close" data-rw-close aria-label="Close registration">&times;</button>
+    </header>
+
+    <div class="rw-step-body" id="rwStepBody">
+      {% include "core/registration_wizard/_step_register.html" with wizard=True %}
+    </div>
+  </div>
+</dialog>
+
+{% include "core/registration_wizard/_camera_dialog.html" %}
+<script src="{% static 'js/registration_wizard.js' %}?v=20261206b"></script>

@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     'core',
     'patients',
     'appointments',
+    'inpatient',
 ]
 
 MIDDLEWARE = [

@@ -1,1368 +1,210 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Registration Desk — Cams HMS{% endblock %}
+{% block body_class %}reception-dashboard{% endblock %}
 
-{% block heading %}
-<style>
-  /* ── MindBloom Bento Theme for Registration Desk ── */
-  :root {
-    --mb-bg: #f4f3fb;
-    --mb-purple-hero: #9b87f8;
-    --mb-purple-mid: #a899fb;
-    --mb-dark-card: #20232a;
-    --mb-dark-sub: #2d313a;
-    --mb-lime: #d4f150;
-    --mb-lime-hover: #c8e742;
-    --mb-text-dark: #1b1c26;
-    --mb-text-muted: #787886;
-    --mb-card-radius: 28px;
-    --mb-pill-radius: 9999px;
-  }
-
-  /* Canvas styling */
-  .container {
-    max-width: 1520px;
-    padding: 20px 24px 60px;
-    background: var(--mb-bg);
-    min-height: 100vh;
-  }
-
-  /* ── Greeting Header ── */
-  .mb-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    flex-wrap: wrap;
-    gap: 20px;
-    margin-bottom: 24px;
-    padding: 0 4px;
-  }
-  .mb-welcome {
-    font-size: 14.5px;
-    color: var(--mb-text-muted);
-    font-weight: 500;
-    margin-bottom: 4px;
-  }
-  .mb-desk-name {
-    font-size: 32px;
-    font-weight: 800;
-    color: var(--mb-text-dark);
-    letter-spacing: -0.8px;
-    margin: 0;
-    line-height: 1.15;
-  }
-  .mb-header-tools {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .mb-search-box {
-    display: flex;
-    align-items: center;
-    background: #ffffff;
-    border: 1px solid rgba(155, 135, 248, 0.22);
-    border-radius: var(--mb-pill-radius);
-    padding: 6px 16px;
-    box-shadow: 0 4px 16px rgba(155, 135, 248, 0.06);
-    transition: all 0.15s ease;
-  }
-  .mb-search-box:focus-within {
-    border-color: var(--mb-purple-hero);
-    box-shadow: 0 6px 20px rgba(155, 135, 248, 0.15);
-  }
-  .mb-search-box input {
-    border: none;
-    background: transparent;
-    padding: 6px 8px;
-    font-size: 13.5px;
-    font-family: inherit;
-    color: var(--mb-text-dark);
-    outline: none;
-    min-width: 240px;
-  }
-  .mb-search-box input::placeholder { color: #a4a4b0; }
-  .mb-search-box button {
-    border: none;
-    background: transparent;
-    cursor: pointer;
-    color: #71717a;
-    display: grid;
-    place-items: center;
-    padding: 0;
-  }
-  .mb-date-pill {
-    background: #ffffff;
-    border: 1px solid rgba(155, 135, 248, 0.2);
-    border-radius: var(--mb-pill-radius);
-    padding: 10px 18px;
-    font-size: 13px;
-    font-weight: 600;
-    color: #4b4b58;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    box-shadow: 0 4px 16px rgba(155, 135, 248, 0.05);
-  }
-  .mb-status-pill {
-    background: var(--mb-lime);
-    color: #1b1c26;
-    border-radius: var(--mb-pill-radius);
-    padding: 10px 18px;
-    font-size: 12.5px;
-    font-weight: 750;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    letter-spacing: 0.3px;
-    box-shadow: 0 4px 14px rgba(212, 241, 80, 0.35);
-  }
-  .mb-pulse-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #1b1c26;
-    animation: mbPulse 2s infinite;
-  }
-  @keyframes mbPulse {
-    0% { transform: scale(0.95); opacity: 0.7; }
-    50% { transform: scale(1.2); opacity: 1; }
-    100% { transform: scale(0.95); opacity: 0.7; }
-  }
-
-  /* ── Bento Grid Layout ── */
-  .mb-bento {
-    display: grid;
-    grid-template-columns: minmax(0, 1.8fr) minmax(320px, 0.85fr);
-    gap: 20px;
-    align-items: start;
-  }
-  .mb-main-col {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-  }
-  .mb-side-col {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-  }
-
-  /* ── Arrow action button (↗) ── */
-  .mb-arrow-btn {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    border: none;
-    cursor: pointer;
-    text-decoration: none;
-    transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
-    flex-shrink: 0;
-  }
-  .mb-arrow-btn:hover {
-    transform: scale(1.06);
-    text-decoration: none;
-  }
-  .mb-arrow-btn.white {
-    background: #ffffff;
-    color: #1b1c26;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  }
-  .mb-arrow-btn.soft-gray {
-    background: #f0eff8;
-    color: #1b1c26;
-  }
-
-  /* ── 1. Top Hero Card (Lavender #9b87f8) ── */
-  .mb-hero-card {
-    background: var(--mb-purple-hero);
-    border-radius: var(--mb-card-radius);
-    padding: 28px 30px 30px;
-    color: #ffffff;
-    box-shadow: 0 16px 36px rgba(155, 135, 248, 0.28);
-  }
-  .mb-hero-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 22px;
-  }
-  .mb-hero-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: rgba(255, 255, 255, 0.22);
-    color: #ffffff;
-    font-size: 11.5px;
-    font-weight: 700;
-    padding: 4px 12px;
-    border-radius: var(--mb-pill-radius);
-    letter-spacing: 0.4px;
-    text-transform: uppercase;
-    margin-bottom: 8px;
-  }
-  .mb-hero-title {
-    font-size: 26px;
-    font-weight: 800;
-    margin: 0 0 4px 0;
-    letter-spacing: -0.5px;
-    color: #ffffff;
-  }
-  .mb-hero-sub {
-    font-size: 13.5px;
-    color: rgba(255, 255, 255, 0.88);
-    margin: 0;
-    font-weight: 450;
-  }
-
-  /* Floating capsules inside hero */
-  .mb-hero-capsules {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
-  }
-  .mb-capsule {
-    background: #ffffff;
-    border-radius: 24px;
-    padding: 18px 20px;
-    color: var(--mb-text-dark);
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 16px;
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.05);
-    text-decoration: none;
-    cursor: pointer;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-  }
-  .mb-capsule:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 14px 30px rgba(84, 68, 156, 0.16);
-    text-decoration: none;
-  }
-  .mb-capsule:focus-visible {
-    outline: 3px solid var(--mb-purple-hero);
-    outline-offset: 3px;
-  }
-  .mb-capsule-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .mb-capsule-title {
-    font-size: 13px;
-    font-weight: 700;
-    color: #272733;
-  }
-  .mb-capsule-body {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-  }
-  .mb-capsule-num {
-    font-size: 32px;
-    font-weight: 850;
-    line-height: 1;
-    color: var(--mb-text-dark);
-    letter-spacing: -0.8px;
-  }
-  .mb-capsule-desc {
-    font-size: 12px;
-    color: var(--mb-text-muted);
-    margin-top: 4px;
-  }
-  .mb-capsule-btn {
-    border-radius: var(--mb-pill-radius);
-    font-size: 12.5px;
-    font-weight: 700;
-    padding: 10px 16px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    text-decoration: none;
-    border: none;
-    cursor: pointer;
-    transition: transform 0.15s ease, filter 0.15s ease;
-  }
-  .mb-capsule-btn.lime {
-    background: var(--mb-lime);
-    color: #1b1c26;
-  }
-  .mb-capsule-btn.lime:hover {
-    background: var(--mb-lime-hover);
-    transform: translateY(-1px);
-    text-decoration: none;
-  }
-  .mb-capsule-btn.dark {
-    background: var(--mb-dark-card);
-    color: #ffffff;
-  }
-  .mb-capsule-btn.dark:hover {
-    background: #2e323c;
-    transform: translateY(-1px);
-    text-decoration: none;
-  }
-
-  /* ── 2. Middle Row: 2-Columns ── */
-  .mb-two-col {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 20px;
-  }
-
-  /* Left card: Fast Tokens & Recent Registrations (#a899fb) */
-  .mb-tokens-card {
-    background: var(--mb-purple-mid);
-    border-radius: var(--mb-card-radius);
-    padding: 26px 28px;
-    color: #ffffff;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 18px;
-    box-shadow: 0 12px 28px rgba(168, 153, 251, 0.28);
-  }
-  .mb-card-header-clean {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-  }
-  .mb-card-header-clean h3 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 800;
-    letter-spacing: -0.3px;
-  }
-  .mb-token-item {
-    background: rgba(255, 255, 255, 0.22);
-    border-radius: 18px;
-    padding: 12px 16px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    backdrop-filter: blur(8px);
-    margin-bottom: 8px;
-  }
-  .mb-token-item:last-child { margin-bottom: 0; }
-  .mb-token-tag {
-    background: #ffffff;
-    color: #1b1c26;
-    font-weight: 800;
-    font-size: 11px;
-    padding: 4px 10px;
-    border-radius: var(--mb-pill-radius);
-    letter-spacing: 0.5px;
-    display: inline-flex;
-    align-items: center;
-  }
-  .mb-token-patient {
-    font-size: 13.5px;
-    font-weight: 700;
-    color: #ffffff;
-    line-height: 1.25;
-  }
-  .mb-token-sub {
-    font-size: 11.5px;
-    color: rgba(255, 255, 255, 0.82);
-  }
-  .mb-token-print-btn {
-    background: #ffffff;
-    color: #1b1c26;
-    font-size: 11.5px;
-    font-weight: 700;
-    padding: 6px 12px;
-    border-radius: var(--mb-pill-radius);
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    text-decoration: none;
-    transition: transform 0.15s ease;
-  }
-  .mb-token-print-btn:hover {
-    transform: scale(1.04);
-    text-decoration: none;
-  }
-
-  /* Right card: Registration Flow Activity (White card) */
-  .mb-activity-card {
-    background: #ffffff;
-    border-radius: var(--mb-card-radius);
-    padding: 26px 28px;
-    color: var(--mb-text-dark);
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 16px;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.04);
-    border: 1px solid rgba(155, 135, 248, 0.12);
-  }
-  .mb-activity-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .mb-activity-title {
-    font-size: 17px;
-    font-weight: 800;
-    color: var(--mb-text-dark);
-    margin: 0;
-  }
-  .mb-badge-soft {
-    font-size: 11.5px;
-    font-weight: 700;
-    padding: 5px 12px;
-    border-radius: var(--mb-pill-radius);
-    background: #f1effc;
-    color: #6352b5;
-  }
-
-  /* Bar chart visualization */
-  .mb-bars {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    height: 120px;
-    padding: 10px 4px 0;
-    gap: 8px;
-  }
-  .mb-bar-col {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    flex: 1;
-    height: 100%;
-    justify-content: flex-end;
-    position: relative;
-  }
-  .mb-bar {
-    width: 100%;
-    max-width: 28px;
-    border-radius: 8px;
-    transition: height 0.3s ease;
-  }
-  .mb-bar.muted {
-    background: #eae9f2;
-  }
-  .mb-bar.accent {
-    background: var(--mb-lime);
-    box-shadow: 0 6px 14px rgba(212, 241, 80, 0.45);
-    position: relative;
-  }
-  .mb-bar-label {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--mb-text-muted);
-  }
-  .mb-bar-badge {
-    position: absolute;
-    top: -26px;
-    background: #1b1c26;
-    color: #ffffff;
-    font-size: 10.5px;
-    font-weight: 750;
-    padding: 3px 8px;
-    border-radius: 999px;
-    white-space: nowrap;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
-  }
-
-  /* ── 3. Lower Row: 2-Columns ── */
-  /* Left card: Obsidian Triage & Tokens Card (#20232a) */
-  .mb-dark-box {
-    background: var(--mb-dark-card);
-    border-radius: var(--mb-card-radius);
-    padding: 26px 28px;
-    color: #ffffff;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 18px;
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.22);
-  }
-  .mb-dark-box h3 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 800;
-    color: #ffffff;
-  }
-  .mb-queue-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 14px;
-    border-radius: 16px;
-    background: var(--mb-dark-sub);
-    gap: 12px;
-    margin-bottom: 8px;
-  }
-  .mb-queue-row:last-child { margin-bottom: 0; }
-  .mb-queue-row.active {
-    background: var(--mb-lime);
-    color: #1b1c26;
-  }
-  .mb-queue-row.active .mb-q-patient,
-  .mb-queue-row.active .mb-q-doc {
-    color: #1b1c26 !important;
-  }
-  .mb-queue-row.active .mb-q-idx {
-    background: #1b1c26 !important;
-    color: #ffffff !important;
-  }
-  .mb-q-left {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-  }
-  .mb-q-idx {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.1);
-    font-size: 11px;
-    font-weight: 800;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    color: #ffffff;
-  }
-  .mb-q-info {
-    min-width: 0;
-  }
-  .mb-q-patient {
-    font-size: 13.5px;
-    font-weight: 700;
-    color: #ffffff;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .mb-q-doc {
-    font-size: 11.5px;
-    color: #9d9da8;
-  }
-
-  /* Right card: OPD Clinical Roster (White card) */
-  .mb-clinical-card {
-    background: #ffffff;
-    border-radius: var(--mb-card-radius);
-    padding: 26px 28px;
-    color: var(--mb-text-dark);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.04);
-    border: 1px solid rgba(155, 135, 248, 0.12);
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 16px;
-  }
-  .mb-doc-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 8px;
-    border-bottom: 1px solid #f0eff6;
-    border-radius: 12px;
-    text-decoration: none;
-    color: inherit;
-    transition: background 0.12s ease;
-  }
-  .mb-doc-item:hover {
-    background: #faf9ff;
-    text-decoration: none;
-  }
-  .mb-doc-item:last-child { border-bottom: none; }
-  .mb-doc-profile {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .mb-doc-avatar {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: #e9e5fc;
-    color: #6352b5;
-    font-weight: 800;
-    font-size: 13px;
-    display: grid;
-    place-items: center;
-    position: relative;
-    flex-shrink: 0;
-  }
-  .mb-online-dot {
-    position: absolute;
-    bottom: 1px;
-    right: 1px;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: #22c55e;
-    border: 2px solid #ffffff;
-  }
-  .mb-doc-name {
-    font-size: 13.5px;
-    font-weight: 750;
-    color: var(--mb-text-dark);
-    line-height: 1.25;
-  }
-  .mb-doc-spec {
-    font-size: 11.5px;
-    color: var(--mb-text-muted);
-  }
-
-  /* ── 4. Right Rail: Counter Quick Actions & Daily Schedule ── */
-  .mb-side-card-white {
-    background: #ffffff;
-    border-radius: var(--mb-card-radius);
-    padding: 26px 24px;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.04);
-    border: 1px solid rgba(155, 135, 248, 0.12);
-  }
-  .mb-action-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    margin-top: 14px;
-  }
-  .mb-action-tile {
-    background: #f7f6fc;
-    border: 1px solid rgba(155, 135, 248, 0.16);
-    border-radius: 18px;
-    padding: 14px 12px;
-    text-align: center;
-    text-decoration: none;
-    color: var(--mb-text-dark);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    transition: all 0.15s ease;
-  }
-  .mb-action-tile:hover {
-    background: #ffffff;
-    border-color: var(--mb-purple-hero);
-    transform: translateY(-2px);
-    box-shadow: 0 6px 18px rgba(155, 135, 248, 0.18);
-    text-decoration: none;
-  }
-  .mb-action-tile.urgent {
-    background: #fff5f5;
-    border-color: #fed7d7;
-  }
-  .mb-action-tile.urgent:hover {
-    border-color: #f56565;
-    box-shadow: 0 6px 18px rgba(245, 101, 101, 0.2);
-  }
-  .mb-action-icon {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    background: #ffffff;
-    color: #4b4b58;
-    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.04);
-  }
-  .mb-action-label {
-    font-size: 11.5px;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-
-  /* Collections Summary in Right Rail */
-  .mb-collections-box {
-    margin-top: 16px;
-    padding: 14px 16px;
-    border-radius: 20px;
-    background: #f5f4fb;
-    border: 1px solid rgba(155, 135, 248, 0.14);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .mb-collect-label {
-    font-size: 11.5px;
-    font-weight: 600;
-    color: var(--mb-text-muted);
-  }
-  .mb-collect-val {
-    font-size: 16px;
-    font-weight: 850;
-    color: var(--mb-text-dark);
-  }
-  .mb-finance-link {
-    display: block;
-    text-decoration: none;
-    color: inherit;
-    border-radius: 10px;
-    transition: background 0.12s ease;
-  }
-  .mb-finance-link:hover {
-    background: rgba(155, 135, 248, 0.08);
-    text-decoration: none;
-  }
-
-  /* Schedule Obsidian Card (#20232a) */
-  .mb-schedule-card {
-    background: var(--mb-dark-card);
-    border-radius: var(--mb-card-radius);
-    padding: 26px 24px;
-    color: #ffffff;
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.22);
-  }
-  .mb-schedule-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 18px;
-  }
-  .mb-cal-nav {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .mb-cal-arrow {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background: var(--mb-dark-sub);
-    border: none;
-    color: #ffffff;
-    display: grid;
-    place-items: center;
-    cursor: pointer;
-  }
-  .mb-cal-week {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 20px;
-  }
-  .mb-cal-day {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    font-size: 11px;
-    color: #9d9da8;
-  }
-  .mb-cal-num {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    font-weight: 700;
-    font-size: 12px;
-    color: #ffffff;
-  }
-  .mb-cal-num.today {
-    background: var(--mb-lime);
-    color: #1b1c26;
-    font-weight: 850;
-  }
-  .mb-slot-item {
-    background: var(--mb-dark-sub);
-    border-radius: 16px;
-    padding: 12px 14px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 8px;
-  }
-  .mb-slot-item:last-child { margin-bottom: 0; }
-  .mb-slot-time {
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--mb-lime);
-  }
-  .mb-slot-name {
-    font-size: 12.5px;
-    font-weight: 700;
-    color: #ffffff;
-    line-height: 1.2;
-  }
-  .mb-slot-doc {
-    font-size: 11px;
-    color: #9d9da8;
-  }
-
-  /* ── 5. Full Outpatient Registrations Table ── */
-  .mb-table-section {
-    margin-top: 24px;
-    background: #ffffff;
-    border-radius: var(--mb-card-radius);
-    padding: 28px 32px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.04);
-    border: 1px solid rgba(155, 135, 248, 0.12);
-  }
-  .mb-table-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 20px;
-    flex-wrap: wrap;
-    gap: 16px;
-  }
-  .mb-table-head h2 {
-    margin: 0 0 4px 0;
-    font-size: 20px;
-    font-weight: 800;
-    color: var(--mb-text-dark);
-    letter-spacing: -0.4px;
-  }
-  .mb-table-head p {
-    margin: 0;
-    font-size: 13px;
-    color: var(--mb-text-muted);
-  }
-  .mb-table-actions {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .mb-btn-action {
-    font-size: 12.5px;
-    font-weight: 700;
-    padding: 9px 18px;
-    border-radius: var(--mb-pill-radius);
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    text-decoration: none;
-    transition: all 0.15s ease;
-  }
-  .mb-btn-action.lime {
-    background: var(--mb-lime);
-    color: #1b1c26;
-    box-shadow: 0 4px 14px rgba(212, 241, 80, 0.35);
-  }
-  .mb-btn-action.lime:hover {
-    background: var(--mb-lime-hover);
-    transform: translateY(-1px);
-    text-decoration: none;
-  }
-  .mb-btn-action.ghost {
-    background: #f4f3fb;
-    color: #4b4b58;
-    border: 1px solid rgba(155, 135, 248, 0.18);
-  }
-  .mb-btn-action.ghost:hover {
-    background: #eae8f7;
-    text-decoration: none;
-  }
-
-  /* Clean Table Styling */
-  .mb-styled-table {
-    width: 100%;
-    border-collapse: separate;
-    border-spacing: 0;
-  }
-  .mb-styled-table th {
-    background: #fbfbfd;
-    padding: 12px 14px;
-    font-size: 11.5px;
-    font-weight: 750;
-    color: #6c6c78;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    border-bottom: 1px solid #ebebf0;
-  }
-  .mb-styled-table th:first-child { border-top-left-radius: 12px; }
-  .mb-styled-table th:last-child { border-top-right-radius: 12px; }
-  .mb-styled-table td {
-    padding: 14px 14px;
-    font-size: 13px;
-    color: var(--mb-text-dark);
-    border-bottom: 1px solid #f2f2f5;
-    vertical-align: middle;
-  }
-  .mb-styled-table tr:last-child td { border-bottom: none; }
-  .mb-styled-table tr:hover td {
-    background: #faf9fe;
-  }
-  .mb-mr-badge {
-    background: #eef2ff;
-    color: #3b5bdb;
-    font-weight: 800;
-    font-size: 11.5px;
-    padding: 4px 10px;
-    border-radius: var(--mb-pill-radius);
-    letter-spacing: 0.3px;
-    display: inline-block;
-  }
-  .mb-cat-badge {
-    background: #f1effc;
-    color: #5c4ca8;
-    font-weight: 700;
-    font-size: 11px;
-    padding: 3px 8px;
-    border-radius: var(--mb-pill-radius);
-  }
-  .mb-cat-badge.emergency {
-    background: #fed7d7;
-    color: #c53030;
-  }
-
-  /* Responsive breakpoints */
-  @media (max-width: 1080px) {
-    .mb-bento { grid-template-columns: 1fr; }
-    .mb-hero-capsules { grid-template-columns: 1fr; }
-    .mb-two-col { grid-template-columns: 1fr; }
-  }
-</style>
-
-<div class="mb-header">
-  <div>
-    <div class="mb-welcome">Registration Desk Counter · Outpatient Portal</div>
-    <h1 class="mb-desk-name">
-      {% if user.get_full_name %}{{ user.get_full_name }}{% else %}{{ user.username|title|default:"Registration Desk" }}{% endif %}
-    </h1>
-  </div>
-  <div class="mb-header-tools">
-    <div class="mb-status-pill">
-      <span class="mb-pulse-dot"></span>
-      COUNTER ACTIVE · DESK 01
-    </div>
-    <div class="mb-date-pill">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-      {{ today|date:"l, F j, Y" }}
-    </div>
-    <form action="{% url 'registration_desk' %}" method="get" class="mb-search-box">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-      <input type="text" name="q" placeholder="Quick search register..." aria-label="Search patient register">
-      <button type="submit" aria-label="Submit search">↵</button>
-    </form>
-  </div>
-</div>
+{% block page_styles %}
+<link rel="stylesheet" href="{% static 'css/registration_wizard.css' %}?v=20261210a">
+<link rel="stylesheet" href="{% static 'css/reception_dashboard.css' %}">
 {% endblock %}
 
 {% block content %}
-<div class="mb-bento">
+<div class="rd-home">
+  <header class="rd-home-header">
+    <div>
+      <h1>Registration Desk</h1>
+      <p class="rd-home-meta">
+        <time datetime="{{ today|date:'Y-m-d' }}">{{ today|date:"l, j M Y" }}</time>
+        <span class="rd-home-status">Desk 01 active</span>
+      </p>
+    </div>
+    <div class="rd-home-tools">
+      <form action="{% url 'registration_desk' %}" method="get" class="rd-home-search" role="search" aria-label="Patient register">
+        <input type="search" name="q" placeholder="Search patients" aria-label="Search patient register">
+        <button type="submit" aria-label="Submit patient search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+        </button>
+      </form>
+      <div class="rd-home-actions">
+        <a href="{% url 'registration_desk_new' %}" class="rd-home-button rd-home-primary" data-rw-open>
+          <span aria-hidden="true">+</span> New Registration
+        </a>
+        <a href="{% url 'appointment_create' %}" class="rd-home-button rd-home-appointment" data-appointment-open>
+          <span aria-hidden="true">+</span> New Appointment
+        </a>
+        <a href="{% url 'emergency_registration' %}" class="rd-home-button rd-home-emergency">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 9v5"/><circle cx="12" cy="17.2" r="1.1" fill="currentColor" stroke="none"/></svg>
+          Emergency
+        </a>
+      </div>
+    </div>
+  </header>
 
-  <!-- ============ LEFT MAIN COLUMN ============ -->
-  <div class="mb-main-col">
+  <section class="rd-home-panel rd-home-overview" aria-labelledby="rdHomeOverviewTitle">
+    <div class="rd-home-panel-head">
+      <h2 id="rdHomeOverviewTitle">Today’s Overview</h2>
+    </div>
+    <div class="rd-home-metrics" data-pointer-spotlight>
+      <div class="rd-home-metric rd-home-metric-intake">
+        <span class="rd-home-metric-label">Registrations</span>
+        <strong class="rd-home-metric-value">{{ today_count }}</strong>
+      </div>
+      <a class="rd-home-metric rd-home-metric-appointments" href="{% url 'appointment_list' %}?date={{ today|date:'Y-m-d' }}">
+        <span class="rd-home-metric-label">Appointments <span class="rd-home-metric-arrow" aria-hidden="true">↗</span></span>
+        <strong class="rd-home-metric-value">{{ appointments_today }}</strong>
+        <span class="rd-home-secondary">{{ appointments_completed_today }} completed</span>
+      </a>
+      <a class="rd-home-metric rd-home-metric-paid" href="{% url 'bill_command_center' %}#past-payments">
+        <span class="rd-home-metric-label">Paid collections <span class="rd-home-metric-arrow" aria-hidden="true">↗</span></span>
+        <strong class="rd-home-metric-value">₹{{ paid_today_amount|floatformat:0 }}</strong>
+        <span class="rd-home-secondary">{{ paid_count }} paid receipt{{ paid_count|pluralize }}</span>
+      </a>
+      <a class="rd-home-metric rd-home-metric-due" href="{% url 'bill_command_center' %}#pending-payments">
+        <span class="rd-home-metric-label">Pending dues <span class="rd-home-metric-arrow" aria-hidden="true">↗</span></span>
+        <strong class="rd-home-metric-value">₹{{ pending_amount|floatformat:0 }}</strong>
+        <span class="rd-home-secondary">{{ pending_payments }} pending invoice{{ pending_payments|pluralize }}</span>
+      </a>
+    </div>
+  </section>
 
-    <!-- 1. Top Hero Card (#9b87f8) -->
-    <section class="mb-hero-card" aria-label="Counter intake overview">
-      <div class="mb-hero-top">
+  <div class="rd-home-workspace">
+    <section class="rd-home-panel rd-home-register" aria-labelledby="rdHomeRegisterTitle">
+      <div class="rd-home-panel-head">
         <div>
-          <span class="mb-hero-badge">Registration &amp; Counter Command</span>
-          <h2 class="mb-hero-title">Patient Intake &amp; Flow Overview</h2>
-          <p class="mb-hero-sub">Live token distribution, new registrations, counter billing, and emergency arrivals.</p>
+          <h2 id="rdHomeRegisterTitle">Recent Registrations</h2>
+          <p class="rd-home-secondary">{{ total_patients }} patient{{ total_patients|pluralize }} in the register</p>
         </div>
-        <a href="{% url 'registration_desk_new' %}" class="mb-arrow-btn white" title="Start new registration" aria-label="New patient registration">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 17L17 7M7 7h10v10"/></svg>
-        </a>
+        <a href="{% url 'registration_desk' %}" class="rd-home-link">Full Register <span aria-hidden="true">↗</span></a>
       </div>
 
-      <!-- 3 Floating Capsules with SVG Rings -->
-      <div class="mb-hero-capsules">
-
-        <!-- Capsule 1: Registered Today -> Direct to New Registration Form -->
-        <a class="mb-capsule" href="{% url 'registration_desk_new' %}" title="Register a new patient" aria-label="Register a new patient">
-          <div class="mb-capsule-head">
-            <span class="mb-capsule-title">Today's Intake</span>
-            <span class="badge" style="background:#eef8f2; color:#1e7048; font-weight:750; font-size:11px; padding:3px 8px; border-radius:99px;">
-              Live Counter
-            </span>
-          </div>
-          <div class="mb-capsule-body">
-            <div>
-              <div class="mb-capsule-num">{{ today_count }}</div>
-              <div class="mb-capsule-desc">Registered Patients Today</div>
-            </div>
-            <!-- Circular Progress Gauge -->
-            <svg width="54" height="54" viewBox="0 0 44 44" aria-hidden="true">
-              <circle cx="22" cy="22" r="17" fill="none" stroke="#f0eff8" stroke-width="4.5"/>
-              <circle cx="22" cy="22" r="17" fill="none" stroke="#9b87f8" stroke-width="4.5" stroke-dasharray="106.8" stroke-dashoffset="{{ today_gauge_offset }}" stroke-linecap="round" transform="rotate(-90 22 22)"/>
-              <text x="22" y="26" text-anchor="middle" font-size="11" font-weight="800" fill="#20232a">{{ today_count }}</text>
-            </svg>
-          </div>
-          <span class="mb-capsule-btn lime">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>
-            <span>+ Patient Registration</span>
-          </span>
-        </a>
-
-        <!-- Capsule 2: Pending Payments / Billing -->
-        <a class="mb-capsule" href="{% url 'bill_command_center' %}#pending-payments" title="Open the billing command center" aria-label="Open the billing command center">
-          <div class="mb-capsule-head">
-            <span class="mb-capsule-title">Counter Billing</span>
-            <span class="badge" style="background:#fff7ed; color:#9a3412; font-weight:750; font-size:11px; padding:3px 8px; border-radius:99px;">
-              {{ pending_payments }} Due
-            </span>
-          </div>
-          <div class="mb-capsule-body">
-            <div>
-              <div class="mb-capsule-num">₹{{ pending_amount|floatformat:0 }}</div>
-              <div class="mb-capsule-desc">Pending Counter Due</div>
-            </div>
-            <!-- Circular Progress Gauge -->
-            <svg width="54" height="54" viewBox="0 0 44 44" aria-hidden="true">
-              <circle cx="22" cy="22" r="17" fill="none" stroke="#f0eff8" stroke-width="4.5"/>
-              <circle cx="22" cy="22" r="17" fill="none" stroke="#eab308" stroke-width="4.5" stroke-dasharray="106.8" stroke-dashoffset="{{ billing_gauge_offset }}" stroke-linecap="round" transform="rotate(-90 22 22)"/>
-              <text x="22" y="26" text-anchor="middle" font-size="10" font-weight="800" fill="#20232a">₹</text>
-            </svg>
-          </div>
-          <span class="mb-capsule-btn lime">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-            <span>Bill Command Center</span>
-          </span>
-        </a>
-
-        <!-- Capsule 3: Appointments Today -->
-        <a class="mb-capsule" href="{% url 'appointment_list' %}?date={{ today|date:'Y-m-d' }}" title="View today's appointment schedule" aria-label="View today's appointment schedule">
-          <div class="mb-capsule-head">
-            <span class="mb-capsule-title">Appointments</span>
-            <span class="badge" style="background:#eef2ff; color:#3b5bdb; font-weight:750; font-size:11px; padding:3px 8px; border-radius:99px;">
-              {{ appointments_completed_today }} Completed
-            </span>
-          </div>
-          <div class="mb-capsule-body">
-            <div>
-              <div class="mb-capsule-num">{{ appointments_today }}</div>
-              <div class="mb-capsule-desc">Expected at Desk Today</div>
-            </div>
-            <!-- Circular Progress Gauge -->
-            <svg width="54" height="54" viewBox="0 0 44 44" aria-hidden="true">
-              <circle cx="22" cy="22" r="17" fill="none" stroke="#f0eff8" stroke-width="4.5"/>
-              <circle cx="22" cy="22" r="17" fill="none" stroke="#3b5bdb" stroke-width="4.5" stroke-dasharray="106.8" stroke-dashoffset="{{ appointments_gauge_offset }}" stroke-linecap="round" transform="rotate(-90 22 22)"/>
-              <text x="22" y="26" text-anchor="middle" font-size="11" font-weight="800" fill="#20232a">{{ appointments_today }}</text>
-            </svg>
-          </div>
-          <span class="mb-capsule-btn dark">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-            <span>View Appointments</span>
-          </span>
-        </a>
-
-      </div>
-
-      <div style="display:flex; gap:9px; flex-wrap:wrap; margin-top:14px;">
-        <a href="{% url 'opd_patient_queue' %}?allocation=nurse" class="mb-btn-action ghost" style="background:rgba(255,255,255,.9);" title="Open the OPD assessment queue">
-          Ready for OPD · {{ ready_for_opd_count }}
-        </a>
-        <a href="{% url 'post_consultation_billing' %}" class="mb-btn-action ghost" style="background:rgba(255,255,255,.9);" title="Open post-consultation billing">
-          Post-consultation billing · {{ post_consultation_count }}
-        </a>
-        <a href="{% url 'registration_desk' %}?emergency=1&date={{ today|date:'Y-m-d' }}" class="mb-btn-action ghost" style="background:rgba(255,255,255,.9);" title="View today's emergency registrations">
-          🚨 Emergency today · {{ emergency_today }}
-        </a>
-      </div>
+      {% if recent_patients %}
+        <div class="rd-home-table-wrap" role="region" aria-labelledby="rdHomeRegisterTitle" tabindex="0">
+          <table class="rd-home-table" aria-labelledby="rdHomeRegisterTitle">
+            <thead>
+              <tr>
+                <th scope="col">Patient</th>
+                <th scope="col">Contact</th>
+                <th scope="col">Category</th>
+                <th scope="col">Registered</th>
+                <th scope="col" class="rd-home-print-cell">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for patient in recent_patients %}
+                <tr>
+                  <th scope="row">
+                    <a href="{% url 'patient_detail' patient.pk %}" class="rd-home-patient">{{ patient.full_name }}</a>
+                    <div class="rd-home-secondary">
+                      <span class="rd-home-uhid">#{{ patient.uhid|default:patient.id }}</span>
+                      {% if patient.gender %}<span> · {{ patient.get_gender_display }}</span>{% endif %}
+                      {% if patient.age is not None %}<span> · {{ patient.age }} yrs</span>{% endif %}
+                    </div>
+                    {% if patient.care_of %}<div class="rd-home-secondary">C/O {{ patient.care_of }}</div>{% endif %}
+                  </th>
+                  <td class="rd-home-secondary rd-home-nowrap">{{ patient.phone|default:"—" }}</td>
+                  <td>
+                    {% if patient.is_emergency %}
+                      <span class="rd-home-category rd-home-category-emergency">Emergency</span>
+                    {% else %}
+                      <span class="rd-home-category">{{ patient.patient_category|default:"General" }}</span>
+                    {% endif %}
+                  </td>
+                  <td class="rd-home-secondary rd-home-nowrap">
+                    <time datetime="{{ patient.created_at|date:'c' }}">
+                      <span>{{ patient.created_at|date:"j M Y" }}</span>
+                      <span class="rd-home-row-time">{{ patient.created_at|date:"H:i" }}</span>
+                    </time>
+                  </td>
+                  <td class="rd-home-print-cell">
+                    <a href="{% url 'patient_print_card' patient.pk %}" class="rd-home-print" aria-label="Print card for {{ patient.full_name }}">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                      Print
+                    </a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="rd-home-empty">No patient registrations yet.</p>
+      {% endif %}
     </section>
 
-    <!-- 2. Middle Row: 2 Columns -->
-    <div class="mb-two-col">
+    <aside class="rd-home-support" aria-label="Counter information">
+      <section class="rd-home-panel" aria-labelledby="rdHomeDoctorsTitle">
+        <div class="rd-home-panel-head">
+          <h2 id="rdHomeDoctorsTitle">On-Duty Doctors</h2>
+          <span class="rd-home-roster-count">{{ available_doctors|length }} on duty</span>
+        </div>
+        {% if available_doctors %}
+          <ul class="rd-home-roster">
+            {% for doc in available_doctors|slice:":3" %}
+              <li>
+                <a href="{% url 'appointment_list' %}?date={{ today|date:'Y-m-d' }}" class="rd-home-doctor">
+                  <span class="rd-home-avatar" aria-hidden="true">{{ doc.get_full_name|default:doc.username|slice:":1"|upper }}</span>
+                  <span class="rd-home-doctor-name">
+                    <strong>Dr. {{ doc.get_full_name|default:doc.username }}</strong>
+                    <span class="rd-home-secondary">{{ doc.profile.get_specialty_display|default:"General Medicine" }}</span>
+                  </span>
+                  <span class="rd-home-doctor-load rd-home-secondary">{{ doc.patients_today }} today</span>
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="rd-home-roster-empty">No doctors currently listed. <a href="{% url 'admin_doctors' %}" class="rd-home-link">Add a doctor</a></p>
+        {% endif %}
+        <div class="rd-home-roster-footer">
+          <a href="{% url 'registration_desk_new' %}" class="rd-home-link">Assign Doctor <span aria-hidden="true">↗</span></a>
+        </div>
+      </section>
 
-      <!-- Left: Fast Tokens & Recent Intake (#a899fb) -->
-      <section class="mb-tokens-card">
-        <div class="mb-card-header-clean">
-          <div>
-            <span class="badge" style="background:rgba(255,255,255,0.22); color:#ffffff; font-weight:750; font-size:10.5px; padding:3px 10px; border-radius:99px; text-transform:uppercase;">
-              Fast Intake Stack
+      <section class="rd-home-panel" aria-labelledby="rdHomeActivityTitle">
+        <h2 class="rd-home-sr-only" id="rdHomeActivityTitle">Counter Flow Activity</h2>
+        <details class="rd-home-activity">
+          <summary>
+            <span>
+              <strong>Counter Flow Activity</strong>
+              <span class="rd-home-secondary">{{ flow_status }}{% if peak_count %} · Peak {{ peak_display }} ({{ peak_count }}){% endif %}</span>
             </span>
-            <h3 style="margin-top:6px;">Latest Patient Registrations</h3>
-          </div>
-          <a href="{% url 'registration_desk' %}" class="mb-arrow-btn white" title="Open patient register" aria-label="Open patient register">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 17L17 7M7 7h10v10"/></svg>
-          </a>
-        </div>
-
-        <div class="mb-token-list">
-          {% for p in recent_patients|slice:":3" %}
-            <div class="mb-token-item">
-              <div style="min-width:0;">
-                <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
-                  <span class="mb-token-tag">#{{ p.uhid|default:p.id }}</span>
-                  {% if p.is_emergency %}
-                    <span class="badge" style="background:#fed7d7; color:#9b2c2c; font-weight:800; font-size:10px; padding:2px 7px; border-radius:99px;">
-                      EMERGENCY
-                    </span>
-                  {% else %}
-                    <span class="badge" style="background:rgba(255,255,255,0.25); color:#ffffff; font-weight:700; font-size:10px; padding:2px 7px; border-radius:99px;">
-                      {{ p.patient_category|default:"GENERAL" }}
-                    </span>
-                  {% endif %}
-                </div>
-                <a href="{% url 'patient_detail' p.pk %}" class="mb-token-patient" style="color:#ffffff; text-decoration:none;">{{ p.full_name }}</a>
-                <div class="mb-token-sub">{{ p.get_gender_display|default:"" }} · {{ p.phone|default:"No phone" }} · {{ p.created_at|date:"H:i" }}</div>
-              </div>
-              <a href="{% url 'patient_print_card' p.pk %}" class="mb-token-print-btn" title="Print registration card">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-                <span>Card</span>
-              </a>
-            </div>
-          {% empty %}
-            <div style="background:rgba(255,255,255,0.18); border-radius:18px; padding:24px; text-align:center; color:#ffffff;">
-              <p style="margin:0; font-size:13.5px; font-weight:600;">No registrations logged yet today.</p>
-              <div style="margin-top:10px;">
-                <a href="{% url 'registration_desk_new' %}" class="mb-capsule-btn lime" style="display:inline-flex;">+ First Registration</a>
-              </div>
-            </div>
-          {% endfor %}
-        </div>
-
-        <div style="display:flex; justify-content:space-between; align-items:center; padding-top:8px;">
-          <a href="{% url 'registration_desk' %}" style="font-size:12px; color:rgba(255,255,255,0.9); font-weight:500; text-decoration:none;">
-            Total in Database: <strong>{{ total_patients }}</strong>
-          </a>
-          <a href="{% url 'registration_desk' %}" style="color:#ffffff; font-size:12.5px; font-weight:750; text-decoration:none;">
-            Full Register →
-          </a>
-        </div>
-      </section>
-
-      <!-- Right: Registration Flow Activity (White card with Lime peak) -->
-      <section class="mb-activity-card">
-        <div class="mb-activity-head">
-          <div>
-            <h3 class="mb-activity-title">Counter Flow Activity</h3>
-            <span style="font-size:12px; color:var(--mb-text-muted);">Hourly walk-in &amp; registration volume</span>
-          </div>
-          <span class="mb-badge-soft">Peak: {{ peak_display }}{% if peak_count %} · {{ peak_count }}{% endif %}</span>
-        </div>
-
-        <!-- Hourly Activity Columns with Lime Peak Bar -->
-        <div class="mb-bars">
-          {% for hour in hourly_flow %}
-            <div class="mb-bar-col" title="{{ hour.label }} · {{ hour.total }} registration{{ hour.total|pluralize }}">
-              {% if hour.peak %}
-                <div class="mb-bar-badge">{{ hour.total }} Reg{{ hour.total|pluralize }}</div>
+            <span class="rd-home-chevron" aria-hidden="true"></span>
+          </summary>
+          <div class="rd-home-activity-content">
+            <ul class="rd-home-chart" aria-label="Hourly registrations">
+              {% for hour in hourly_flow %}
+                <li>
+                  <time datetime="{{ hour.label }}">{{ hour.label }}</time>
+                  <span class="rd-home-chart-track" aria-hidden="true">
+                    {% if hour.total %}
+                      <span class="rd-home-chart-bar{% if hour.peak %} rd-home-chart-peak{% endif %}" style="--rd-hour-width: {{ hour.height }}%"></span>
+                    {% endif %}
+                  </span>
+                  <span>{{ hour.total }}<span class="rd-home-sr-only"> registration{{ hour.total|pluralize }}</span></span>
+                </li>
+              {% endfor %}
+            </ul>
+            <p class="rd-home-secondary">
+              {% if avg_counter_minutes is not None %}
+                Average interval <strong>{{ avg_counter_minutes }} min</strong>
+              {% else %}
+                No counter intervals recorded yet.
               {% endif %}
-              <div class="mb-bar {% if hour.peak %}accent{% else %}muted{% endif %}" style="height:{{ hour.height }}%;"></div>
-              <span class="mb-bar-label" {% if hour.peak %}style="font-weight:750; color:#1b1c26;"{% endif %}>{{ hour.label }}</span>
-            </div>
-          {% endfor %}
-        </div>
-
-        <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #f0eff6; padding-top:14px; font-size:12.5px;">
-          <span style="color:var(--mb-text-muted);">
-            {% if avg_counter_minutes is not None %}
-              Average Counter Intake: <strong style="color:var(--mb-text-dark);">{{ avg_counter_minutes }} mins / pt</strong>
-            {% else %}
-              No counter intervals recorded yet
-            {% endif %}
-          </span>
-          <span style="color:{{ flow_status_color }}; font-weight:700;">● {{ flow_status }}</span>
-        </div>
+            </p>
+          </div>
+        </details>
       </section>
-
-    </div>
-
-    <!-- 3. Lower Row: 2 Columns -->
-    <div class="mb-two-col">
-
-
-
-    </div>
-
+    </aside>
   </div>
-
-  <!-- ============ RIGHT RAIL (Side Column) ============ -->
-  <aside class="mb-side-col">
-
-    <!-- Counter Quick Actions Card (White) -->
-    <div class="mb-side-card-white">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h3 style="margin:0; font-size:17px; font-weight:800; color:var(--mb-text-dark);">Counter Shortcuts</h3>
-        <span class="badge" style="background:#f1effc; color:#6352b5; font-size:10.5px; font-weight:700; border-radius:99px;">Desk 01</span>
-      </div>
-
-      <div class="mb-action-grid">
-        <a href="{% url 'registration_desk_new' %}" class="mb-action-tile">
-          <div class="mb-action-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
-          </div>
-          <span class="mb-action-label">+ New Patient</span>
-        </a>
-
-        <a href="{% url 'emergency_registration' %}" class="mb-action-tile urgent">
-          <div class="mb-action-icon" style="color:#e53e3e;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 9v5"/><circle cx="12" cy="17.2" r="1.1" fill="currentColor"/></svg>
-          </div>
-          <span class="mb-action-label" style="color:#c53030;">🚨 Emergency</span>
-        </a>
-
-        <a href="{% url 'bill_command_center' %}" class="mb-action-tile">
-          <div class="mb-action-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-          </div>
-          <span class="mb-action-label">Bill Center</span>
-        </a>
-
-        <a href="{% url 'appointment_list' %}" class="mb-action-tile">
-          <div class="mb-action-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-          </div>
-          <span class="mb-action-label">Appointments</span>
-        </a>
-      </div>
-
-      <!-- Financial Snapshot -->
-      <div class="mb-collections-box">
-        <a href="{% url 'bill_command_center' %}#past-payments" class="mb-finance-link" title="View paid collections">
-          <div class="mb-collect-label">Paid Collections Today</div>
-          <div class="mb-collect-val" style="color:#16a34a;">₹{{ paid_today_amount|floatformat:0 }}</div>
-          <div style="font-size:11px; color:var(--mb-text-muted);">{{ paid_count }} Paid Receipts</div>
-        </a>
-        <a href="{% url 'bill_command_center' %}#pending-payments" class="mb-finance-link" style="text-align:right;" title="View pending dues">
-          <div class="mb-collect-label">Pending Due</div>
-          <div class="mb-collect-val" style="color:#ea580c;">₹{{ pending_amount|floatformat:0 }}</div>
-          <div style="font-size:11px; color:var(--mb-text-muted);">{{ pending_payments }} Invoices</div>
-        </a>
-      </div>
-    </div>
-
-      <!-- Right: OPD Clinical Roster (Available Doctors) -->
-      <section class="mb-clinical-card">
-        <div class="mb-card-header-clean">
-          <div>
-            <span class="mb-badge-soft">Clinical Availability</span>
-            <h3 style="margin-top:6px; font-size:18px; font-weight:800; color:var(--mb-text-dark); margin-bottom:0;">On-Duty Doctors</h3>
-          </div>
-          <span style="font-size:12px; color:var(--mb-text-muted); font-weight:600;">{{ available_doctors|length }} On Duty</span>
-        </div>
-
-        <div>
-          {% for doc in available_doctors|slice:":3" %}
-            <a href="{% url 'appointment_list' %}?date={{ today|date:'Y-m-d' }}&doctor={{ doc.pk }}" class="mb-doc-item" title="View Dr. {{ doc.first_name }} {{ doc.last_name }}'s appointments today">
-              <div class="mb-doc-profile">
-                <div class="mb-doc-avatar">
-                  {{ doc.first_name|slice:":1" }}{{ doc.last_name|slice:":1" }}
-                  <span class="mb-online-dot"></span>
-                </div>
-                <div>
-                  <div class="mb-doc-name">Dr. {{ doc.first_name }} {{ doc.last_name }}</div>
-                  <div class="mb-doc-spec">{{ doc.get_specialty_display|default:"General Medicine" }}</div>
-                </div>
-              </div>
-              <div>
-                <span class="badge" style="background:#eef8f2; color:#1e7048; font-weight:700; font-size:11px; padding:4px 9px; border-radius:99px;">
-                  {{ doc.appointments_today }} today
-                </span>
-              </div>
-            </a>
-          {% empty %}
-            <div style="padding:16px 0; text-align:center; color:var(--mb-text-muted); font-size:13px;">
-              No doctors currently listed.
-              <div style="margin-top:8px;">
-                <a href="{% url 'admin_doctors' %}" style="color:#6352b5; font-weight:700; text-decoration:none;">Add a doctor →</a>
-              </div>
-            </div>
-          {% endfor %}
-        </div>
-
-        <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #f0eff6; padding-top:12px; font-size:12px;">
-          <span style="color:var(--mb-text-muted);">Doctor allocation is active on new registrations</span>
-          <a href="{% url 'registration_desk_new' %}" style="color:#6352b5; font-weight:700; text-decoration:none;">Assign Doctor →</a>
-        </div>
-      </section>
-
-
-  </aside>
-
 </div>
 
-<!-- ============ BOTTOM SECTION: RECENT PATIENT REGISTRATIONS TABLE ============ -->
-<section class="mb-table-section">
-  <div class="mb-table-head">
-    <div>
-      <h2>Recent Outpatient Registrations</h2>
-      <p>Master intake register · Issue registration cards, inspect profile and manage patient billing</p>
-    </div>
-    <div class="mb-table-actions">
-      <a href="{% url 'registration_desk' %}" class="mb-btn-action ghost">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <span>Search &amp; Filter All Records</span>
-      </a>
-      <a href="{% url 'registration_desk_new' %}" class="mb-btn-action lime">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>
-        <span>+ New Registration</span>
-      </a>
-    </div>
-  </div>
+{% if can_register %}
+  {% include "core/registration_wizard/_wizard.html" %}
+{% endif %}
+{% include "appointments/_appointment_dialog.html" %}
+{% endblock %}
 
-  {% if recent_patients %}
-    <div style="overflow-x:auto;">
-      <table class="mb-styled-table">
-        <thead>
-          <tr>
-            <th>UHID</th>
-            <th>Patient Name</th>
-            <th>Gender / Age</th>
-            <th>Contact Phone</th>
-            <th>Category</th>
-            <th>Registered Time</th>
-            <th style="text-align:right;">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for patient in recent_patients %}
-          <tr>
-            <td>
-              <span class="mb-mr-badge">
-                #{{ patient.uhid|default:patient.id }}
-              </span>
-            </td>
-            <td>
-              <a href="{% url 'patient_detail' patient.pk %}" style="font-weight:750; color:var(--mb-text-dark); text-decoration:none;">
-                {{ patient.full_name }}
-              </a>
-              {% if patient.care_of %}
-                <div style="font-size:11px; color:var(--mb-text-muted);">C/O: {{ patient.care_of }}</div>
-              {% endif %}
-            </td>
-            <td>
-              {{ patient.get_gender_display|default:"—" }}
-              {% if patient.age %}<span style="color:var(--mb-text-muted); font-size:12px;">({{ patient.age }} yrs)</span>{% endif %}
-            </td>
-            <td style="color:var(--mb-text-muted); font-weight:500;">
-              {{ patient.phone|default:"—" }}
-            </td>
-            <td>
-              {% if patient.is_emergency %}
-                <span class="mb-cat-badge emergency">🚨 EMERGENCY</span>
-              {% else %}
-                <span class="mb-cat-badge">{{ patient.patient_category|default:"GENERAL" }}</span>
-              {% endif %}
-            </td>
-            <td style="color:var(--mb-text-muted); font-size:12px;">
-              {{ patient.created_at|date:"M j, Y H:i" }}
-            </td>
-            <td style="text-align:right; white-space:nowrap;">
-              <a href="{% url 'patient_print_card' patient.pk %}" class="btn" style="background:#f4f3fb; color:#4b4b58; border:1px solid rgba(155,135,248,0.25); padding:5px 12px; font-size:12px; font-weight:700; border-radius:10px; margin-right:6px; display:inline-flex; align-items:center; gap:5px; text-decoration:none;" title="Print Registration Card">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-                <span>Print Card</span>
-              </a>
-              <a href="{% url 'patient_detail' patient.pk %}" style="font-size:12.5px; font-weight:700; color:#6352b5; text-decoration:none; padding:5px 8px;">
-                View →
-              </a>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  {% else %}
-    <div style="text-align:center; padding:48px 20px;">
-      <div style="width:64px; height:64px; border-radius:50%; background:#f4f3fb; display:grid; place-items:center; margin:0 auto 16px; color:#9b87f8;">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>
-      </div>
-      <h3 style="margin:0 0 6px 0; font-size:17px; font-weight:750; color:var(--mb-text-dark);">No patients registered yet today</h3>
-      <p style="color:var(--mb-text-muted); font-size:13.5px; margin-bottom:18px;">Start by registering walk-in outpatient cases or emergency arrivals.</p>
-      <a href="{% url 'registration_desk_new' %}" class="mb-btn-action lime">
-        + Register First Patient →
-      </a>
-    </div>
-  {% endif %}
-</section>
+{% block tail_scripts %}
+<script src="{% static 'js/pointer_feedback.js' %}" defer></script>
 {% endblock %}

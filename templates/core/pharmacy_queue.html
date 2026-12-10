@@ -8,7 +8,7 @@
     <section class="ph-panel">
       <div class="ph-panel-head">
         <div>
-          <h2>{{ selected.patient.full_name }}</h2>
+          <h2>{{ selected.patient.full_name }}</h2>{% if selected.admission_id %}<p class="ops-muted">{{ selected.admission.number }} · {{ selected.admission.current_bed }}</p>{% endif %}
           <p class="ops-muted">{{ selected.patient.uhid }} · {{ selected.visit_token }} · {% firstof selected.doctor.get_full_name selected.doctor.username %}</p>
         </div>
         <a class="ph-chip" href="{% url 'patient_detail' selected.patient.pk %}" target="_blank" rel="noopener">Patient record →</a>

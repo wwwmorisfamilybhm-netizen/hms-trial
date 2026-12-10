@@ -5,6 +5,7 @@ from django.urls import include, path
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("", include("inpatient.urls")),
     path("", include("core.urls")),          # ← this line adds the core routes
     path("patients/", include("patients.urls")),
     path("appointments/", include("appointments.urls")),

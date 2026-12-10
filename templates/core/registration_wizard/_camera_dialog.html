@@ -1,0 +1,30 @@
+<dialog id="rwCameraDialog" class="rw-camera-dialog" aria-labelledby="rwCameraTitle">
+  <div class="rw-camera-shell">
+    <div class="rw-camera-head">
+      <div>
+        <span class="rw-kicker">PATIENT PHOTO</span>
+        <h3 id="rwCameraTitle">Capture patient photo</h3>
+      </div>
+      <button type="button" class="rw-camera-close" data-rw-camera-close aria-label="Close camera">&times;</button>
+    </div>
+
+    <div class="rw-camera-stage">
+      <video id="rwCameraVideo" autoplay playsinline></video>
+      <canvas id="rwCameraCanvas"></canvas>
+      <div class="rw-camera-guide" data-rw-camera-guide aria-hidden="true"></div>
+      <div class="rw-camera-error" data-rw-camera-error hidden>
+        <strong>Unable to access the camera.</strong>
+        <span>Allow camera permission in the browser, or use “Upload image”.</span>
+      </div>
+    </div>
+
+    <div class="rw-camera-controls" data-rw-camera-live>
+      <button type="button" class="rw-btn rw-btn-outline" data-rw-camera-close>Cancel</button>
+      <button type="button" class="rw-btn rw-btn-lime" data-rw-camera-capture>Capture photo</button>
+    </div>
+    <div class="rw-camera-controls" data-rw-camera-captured hidden>
+      <button type="button" class="rw-btn rw-btn-outline" data-rw-camera-retake>Retake</button>
+      <button type="button" class="rw-btn rw-btn-lime" data-rw-camera-use>Use this photo</button>
+    </div>
+  </div>
+</dialog>

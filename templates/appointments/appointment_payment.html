@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Collect appointment payment — Cams HMS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{% static 'css/registration_wizard.css' %}?v=20261210a">
+<style>
+  .ap-wrap { max-width: 1080px; }
+  .ap-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+  .ap-card { border: 1px solid var(--line); border-radius: 16px; background: var(--card); padding: 18px 20px; }
+  .ap-card + .ap-card { margin-top: 14px; }
+  .ap-card-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+  .ap-card-head h2 { margin: 0; font-size: 15px; font-weight: 750; color: var(--ink); }
+  .ap-card-head p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .ap-strip { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 14px; background: #fbfaff; padding: 14px 16px; }
+  .ap-avatar { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--lav-soft); color: var(--lav-deep); font-weight: 800; font-size: 15px; flex-shrink: 0; }
+  .ap-strip-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .ap-strip-info strong { font-size: 14px; color: var(--ink); }
+  .ap-strip-info span { font-size: 11.5px; color: var(--muted); }
+  .ap-token { margin-left: auto; text-align: right; flex-shrink: 0; }
+  .ap-token small { display: block; font-size: 9px; letter-spacing: 0.1em; font-weight: 800; color: var(--muted); text-transform: uppercase; }
+  .ap-token strong { font-size: 22px; color: var(--ink); line-height: 1.1; }
+  .ap-token span { display: block; font-size: 11px; color: var(--muted); }
+  .ap-pay-form .rw-method-grid { margin-bottom: 4px; }
+  .ap-pay-form .rw-reference-label { display: block; margin-top: 14px; }
+  .ap-pay-form button[type="submit"] { margin-top: 14px; }
+  .ap-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+  .ap-actions .rw-btn { text-align: center; }
+  @media (max-width: 960px) { .ap-grid { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+
+{% block heading %}
+<div class="rd-page-head">
+  <div class="rd-head-left">
+    <div class="rd-title-row">
+      <h1>{% if payment_complete %}Payment recorded{% else %}Collect appointment payment{% endif %}</h1>
+      <span class="rd-counter-badge"><span class="rd-pulse-dot"></span>APPOINTMENT DESK</span>
+    </div>
+    <p class="page-sub">
+      {% if payment_complete %}
+        The appointment is booked and the fee is settled.
+      {% else %}
+        Collect the appointment fee now, or leave it pending in the Bill Command Center.
+      {% endif %}
+    </p>
+  </div>
+  <div class="rd-head-actions">
+    <a class="rd-btn-ghost" href="{% url 'appointment_list' %}">← Back to appointments</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="ap-wrap">
+  <div class="ap-grid">
+    <div>
+      <section class="ap-card">
+        <div class="ap-strip">
+          <span class="ap-avatar">{{ patient.first_name|slice:":1"|upper }}{{ patient.last_name|slice:":1"|upper }}</span>
+          <div class="ap-strip-info">
+            <strong>{{ patient.full_name }}</strong>
+            <span>UHID #{{ patient.uhid|default:patient.pk }}{% if patient.phone %} · {{ patient.phone }}{% endif %}</span>
+            <span>{% if appointment.doctor %}Dr. {{ appointment.doctor.get_full_name|default:appointment.doctor.username }}{% else %}Doctor unassigned{% endif %} · {{ appointment.date|date:"D, d M Y" }} · {{ appointment.start_time|time:"h:i A" }}</span>
+          </div>
+          {% if appointment.token_number %}
+            <div class="ap-token">
+              <small>Token</small>
+              <strong>#{{ appointment.token_number }}</strong>
+              <span>{{ appointment.date|date:"d M Y" }}</span>
+            </div>
+          {% endif %}
+        </div>
+      </section>
+
+      {% if payment_complete %}
+        <section class="rw-card rw-success-step" style="margin-top:14px;">
+          <div class="rw-success-hero">
+            <span class="rw-success-check" aria-hidden="true">
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            </span>
+            <span class="rw-kicker">APPOINTMENT PAYMENT</span>
+            <h2>{% if total_paid %}₹{{ total_paid|floatformat:2 }} collected{% else %}Nothing left to collect{% endif %}</h2>
+            <p>{{ patient.full_name }} · {{ appointment.date|date:"D, d M Y" }}{% if appointment.token_number %} · Token #{{ appointment.token_number }}{% endif %}</p>
+          </div>
+
+          {% if paid_bills %}
+            <div class="rw-bill-list">
+              {% for bill in paid_bills %}
+                <div class="rw-bill-row">
+                  <div><strong>{{ bill.description }}</strong><span>{{ bill.bill_number }} · {{ bill.get_source_display }}</span></div>
+                  <strong>₹{{ bill.amount_due|floatformat:2 }}</strong>
+                </div>
+              {% endfor %}
+            </div>
+            <div class="rw-bill-total"><span>Total collected</span><strong>₹{{ total_paid|floatformat:2 }}</strong></div>
+          {% endif %}
+
+          <div class="rw-success-actions" style="margin-top:16px;">
+            <a href="{{ print_card_url }}" target="_blank" rel="noopener" class="rw-btn rw-btn-lime rw-btn-block">Print patient card <span aria-hidden="true">↗</span></a>
+            {% if paid_bills %}
+              <a href="{% url 'patient_bill_slip' paid_bills.0.pk %}" class="rw-btn rw-btn-outline rw-btn-block">Print bill / receipt <span aria-hidden="true">↗</span></a>
+            {% endif %}
+            <a href="{% url 'appointment_list' %}" class="rw-btn rw-btn-ghost rw-btn-block">Back to appointments</a>
+          </div>
+        </section>
+      {% else %}
+        <section class="ap-card" style="margin-top:14px;">
+          <div class="ap-card-head">
+            <span class="rw-step-no" style="width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--rw-lav-soft);color:var(--rw-lav-deep);font-weight:850;">₹</span>
+            <div><h2>Charges to collect</h2><p>{{ bills|length }} pending bill{{ bills|length|pluralize }} for this appointment</p></div>
+          </div>
+          <div class="rw-bill-list">
+            {% for bill in bills %}
+              <div class="rw-bill-row">
+                <div><strong>{{ bill.description }}</strong><span>{{ bill.get_source_display }} · {{ bill.bill_number }}</span></div>
+                <strong>₹{{ bill.amount_due|floatformat:2 }}</strong>
+              </div>
+            {% empty %}
+              <div class="rw-bill-row"><div><strong>No pending bills</strong><span>This appointment has nothing left to collect.</span></div><strong>₹0.00</strong></div>
+            {% endfor %}
+          </div>
+          <div class="rw-bill-total"><span>Total to collect</span><strong>₹{{ total_due|floatformat:2 }}</strong></div>
+        </section>
+      {% endif %}
+    </div>
+
+    <aside>
+      {% if payment_complete %}
+        <section class="ap-card">
+          <div class="rw-kicker">APPOINTMENT</div>
+          <h2 style="margin:6px 0 3px;font-size:17px;">{{ appointment.date|date:"l, j M Y" }}</h2>
+          <p style="margin:0 0 12px;color:var(--muted);font-size:12px;">{{ appointment.start_time|time:"h:i A" }}{% if appointment.doctor %} · Dr. {{ appointment.doctor.get_full_name|default:appointment.doctor.username }}{% endif %}</p>
+          <p class="rw-inline-note rw-inline-note-tight">The appointment is booked. The printed card includes the token and visit time.</p>
+        </section>
+      {% else %}
+        <section class="ap-card">
+          <div class="rw-kicker">PAYMENT</div>
+          <form method="post" class="ap-pay-form">
+            {% csrf_token %}
+            {% if error %}<div class="rw-alert rw-alert-error" role="alert" style="margin-bottom:12px;">{{ error }}</div>{% endif %}
+            <h2 style="margin:6px 0 3px;font-size:17px;">₹{{ total_due|floatformat:2 }}</h2>
+            <p style="margin:0 0 12px;color:var(--muted);font-size:12px;">Choose how the counter received the amount.</p>
+
+            <div class="rw-method-grid">
+              {% for value, label in payment_methods %}
+                <label class="rw-method{% if payment_method == value %} is-checked{% endif %}">
+                  <input type="radio" name="payment_method" value="{{ value }}"{% if payment_method == value %} checked{% endif %}>
+                  <span>
+                    <b aria-hidden="true">{% if value == 'cash' %}₹{% elif value == 'card' %}▣{% elif value == 'upi' %}↗{% elif value == 'credit' %}◷{% else %}•{% endif %}</b>
+                    <strong>{{ label }}</strong>
+                    <small>{% if value == 'cash' %}At counter{% elif value == 'card' %}Debit / credit{% elif value == 'upi' %}Digital transfer{% elif value == 'credit' %}Pay later{% else %}Other reference{% endif %}</small>
+                  </span>
+                </label>
+              {% endfor %}
+            </div>
+
+            <label class="rw-reference-label" for="apPaymentReference">Reference <span>(optional)</span></label>
+            <input id="apPaymentReference" name="payment_reference" type="text" maxlength="100" autocomplete="off" placeholder="Receipt or transaction reference">
+            <p class="rw-method-help" data-ap-method-help>Confirm the cash amount received before recording.</p>
+
+            <button type="submit" class="rw-btn rw-btn-lime rw-btn-block"{% if not bills %} disabled{% endif %}>Collect payment <span aria-hidden="true">→</span></button>
+            <p class="rw-method-help" style="margin-top:10px;">Leaving now keeps the bill pending in the Bill Command Center.</p>
+          </form>
+        </section>
+      {% endif %}
+    </aside>
+  </div>
+</div>
+{% endblock %}
+
+{% block tail_scripts %}
+<script>
+  (function () {
+    var form = document.querySelector(".ap-pay-form");
+    if (!form) return;
+    var methods = {
+      cash: ["Receipt or transaction reference", "Confirm the cash amount received before recording."],
+      card: ["Card transaction / terminal reference", "Use the terminal reference when available."],
+      upi: ["UPI transaction ID", "Use the UPI transaction ID when available."],
+      credit: ["Approval or account reference", "This records the bill on credit; no cash is collected."],
+      other: ["Payment reference", "Enter a reference if one was provided."]
+    };
+    var reference = form.querySelector("#apPaymentReference");
+    var help = form.querySelector("[data-ap-method-help]");
+
+    function refresh() {
+      var checked = form.querySelector('input[name="payment_method"]:checked');
+      var value = checked ? checked.value : "cash";
+      var detail = methods[value] || methods.other;
+      if (reference) reference.placeholder = detail[0];
+      if (help) help.textContent = detail[1];
+      form.querySelectorAll(".rw-method").forEach(function (label) {
+        var input = label.querySelector("input");
+        label.classList.toggle("is-checked", Boolean(input && input.checked));
+      });
+    }
+
+    form.querySelectorAll('input[name="payment_method"]').forEach(function (input) {
+      input.addEventListener("change", refresh);
+    });
+    refresh();
+  })();
+</script>
+{% endblock %}

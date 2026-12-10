@@ -1,0 +1,287 @@
+{% load static %}
+{% if form.non_field_errors %}
+  <div class="rw-alert rw-alert-error" role="alert">
+    {% for error in form.non_field_errors %}<span>{{ error }}</span>{% endfor %}
+  </div>
+{% endif %}
+{% if fee_configuration_missing %}
+  <div class="rw-alert rw-alert-warn" role="alert">
+    Registration fees are not configured. An administrator must set a default fee or category fee before patients can be registered.
+  </div>
+{% endif %}
+
+<div class="rw-body-grid">
+  <div class="rw-main">
+
+    <section class="rw-card">
+      <div class="rw-card-head">
+        <span class="rw-step-no">1</span>
+        <div><h3>Personal details</h3><p>Name, age, gender and patient category</p></div>
+      </div>
+      <div class="rw-form-grid rw-cols-4">
+        <div class="rw-field rw-span-2">
+          <label for="id_first_name">First name <b>*</b></label>
+          {{ form.first_name }}
+          {% for error in form.first_name.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_second_name">Middle / second name</label>
+          {{ form.second_name }}
+          {% for error in form.second_name.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_last_name">Last name</label>
+          {{ form.last_name }}
+          {% for error in form.last_name.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+
+        <div class="rw-field">
+          <label for="id_date_of_birth">Date of birth</label>
+          {{ form.date_of_birth }}
+          {% for error in form.date_of_birth.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label>Age</label>
+          <div class="rw-age-group">
+            <span><input type="number" name="age_years" id="id_age_years" min="0" value="{{ form.age_years.value|default_if_none:'' }}" placeholder="0" aria-label="Age in years"><em>Y</em></span>
+            <span><input type="number" name="age_months" id="id_age_months" min="0" max="11" value="{{ form.age_months.value|default_if_none:'' }}" placeholder="0" aria-label="Age in months"><em>M</em></span>
+            <span><input type="number" name="age_days" id="id_age_days" min="0" max="30" value="{{ form.age_days.value|default_if_none:'' }}" placeholder="0" aria-label="Age in days"><em>D</em></span>
+          </div>
+          {% for error in form.age_years.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+          {% for error in form.age_months.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+          {% for error in form.age_days.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label>Gender</label>
+          <div class="rw-pills" role="radiogroup" aria-label="Gender">
+            {% for value, label in form.gender.field.choices %}
+              {% if value %}
+                <label class="rw-pill{% if form.gender.value == value %} is-checked{% endif %}">
+                  <input type="radio" name="{{ form.gender.html_name }}" value="{{ value }}"{% if form.gender.value == value %} checked{% endif %}>
+                  <span>{{ label }}</span>
+                </label>
+              {% endif %}
+            {% endfor %}
+          </div>
+          {% for error in form.gender.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label>Marital status</label>
+          <div class="rw-pills" role="radiogroup" aria-label="Marital status">
+            {% for value, label in form.marital_status.field.choices %}
+              {% if value %}
+                <label class="rw-pill{% if form.marital_status.value == value %} is-checked{% endif %}">
+                  <input type="radio" name="{{ form.marital_status.html_name }}" value="{{ value }}"{% if form.marital_status.value == value %} checked{% endif %}>
+                  <span>{{ label }}</span>
+                </label>
+              {% endif %}
+            {% endfor %}
+          </div>
+          {% for error in form.marital_status.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+
+        <div class="rw-field">
+          <label for="id_patient_category">Patient category</label>
+          {{ form.patient_category }}
+          {% for error in form.patient_category.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_centre">Centre</label>
+          {{ form.centre }}
+          {% for error in form.centre.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field rw-span-2">
+          <label for="id_phone">Phone number <b>*</b></label>
+          {{ form.phone }}
+          {% for error in form.phone.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section class="rw-card">
+      <div class="rw-card-head">
+        <span class="rw-step-no">2</span>
+        <div><h3>Contact &amp; identification</h3><p>Phone, email, care of and identity numbers</p></div>
+      </div>
+      <div class="rw-form-grid rw-cols-4">
+        <div class="rw-field rw-span-2">
+          <label for="id_email">Email</label>
+          {{ form.email }}
+          {% for error in form.email.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field rw-span-2">
+          <label for="id_care_of">Care of (C/O)</label>
+          {{ form.care_of }}
+          {% for error in form.care_of.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field rw-span-2">
+          <label for="id_aadhar_no">Aadhaar number</label>
+          {{ form.aadhar_no }}
+          {% for error in form.aadhar_no.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field rw-span-2">
+          <label for="id_abha_no">ABHA number</label>
+          {{ form.abha_no }}
+          {% for error in form.abha_no.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_nationality">Nationality</label>
+          {{ form.nationality }}
+          {% for error in form.nationality.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_pin_code">PIN code</label>
+          {{ form.pin_code }}
+          {% for error in form.pin_code.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_state">State</label>
+          {{ form.state }}
+          {% for error in form.state.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_district">District</label>
+          {{ form.district }}
+          {% for error in form.district.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section class="rw-card">
+      <div class="rw-card-head">
+        <span class="rw-step-no">3</span>
+        <div><h3>Address</h3><p>Locality, block and residential address</p></div>
+      </div>
+      <div class="rw-form-grid rw-cols-4">
+        <div class="rw-field">
+          <label for="id_block">Block</label>
+          {{ form.block }}
+          {% for error in form.block.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_village">Village</label>
+          {{ form.village }}
+          {% for error in form.village.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_zone">Zone</label>
+          {{ form.zone }}
+          {% for error in form.zone.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_religion">Religion</label>
+          {{ form.religion }}
+          {% for error in form.religion.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field rw-span-4">
+          <label for="id_address">Residential address</label>
+          {{ form.address }}
+          {% for error in form.address.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section class="rw-card">
+      <div class="rw-card-head">
+        <span class="rw-step-no">4</span>
+        <div><h3>Fees &amp; billing</h3><p>Registration charges, payment method and validity</p></div>
+      </div>
+      <div class="rw-form-grid rw-cols-4">
+        <div class="rw-field">
+          <label for="id_reg_fee">Registration fee (₹)</label>
+          {{ form.reg_fee }}
+          {% for error in form.reg_fee.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_con_fee">Consultation fee (₹)</label>
+          {{ form.con_fee }}
+          {% for error in form.con_fee.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_discount">Discount (₹)</label>
+          {{ form.discount }}
+          {% for error in form.discount.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label>Total payable</label>
+          <div class="rw-total-box"><span>₹</span><strong data-rw-total>{{ registration_total|floatformat:2 }}</strong></div>
+        </div>
+        <div class="rw-field">
+          <label for="id_payment_type">Payment method</label>
+          {{ form.payment_type }}
+          {% for error in form.payment_type.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_billing_type">Billing type</label>
+          {{ form.billing_type }}
+          {% for error in form.billing_type.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_reference_no">Reference no.</label>
+          {{ form.reference_no }}
+          {% for error in form.reference_no.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="rw-field">
+          <label for="id_valid_upto">Valid upto</label>
+          {{ form.valid_upto }}
+          {% for error in form.valid_upto.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+        </div>
+        <label class="rw-check rw-span-4" for="id_mlc">
+          {{ form.mlc }}
+          <span>MLC registration <small>Medico-legal case</small></span>
+        </label>
+      </div>
+    </section>
+
+  </div>
+
+  <aside class="rw-rail">
+    <section class="rw-card rw-photo-card">
+      <div class="rw-card-head">
+        <span class="rw-step-no rw-photo-no">PH</span>
+        <div><h3>Patient photo</h3><p>Upload or capture at the counter</p></div>
+      </div>
+      <div class="rw-photo-row">
+        <div class="rw-photo-preview">
+          <img id="rwPhotoPreview" src="{% if photo_data %}{{ photo_data }}{% endif %}" alt="Patient preview"{% if not photo_data %} style="display:none"{% endif %}>
+          <div id="rwPhotoPlaceholder" class="rw-photo-placeholder"{% if photo_data %} style="display:none"{% endif %}>
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
+            <span>No photo</span>
+          </div>
+        </div>
+        <div class="rw-photo-actions">
+          <input type="file" id="id_photo" name="photo" accept="image/*" class="rw-hidden-file">
+          <input type="hidden" id="rwPhotoData" name="photo_data" value="{{ photo_data|default:'' }}">
+          <button type="button" class="rw-btn rw-btn-outline rw-btn-sm" data-rw-photo-upload>Upload image</button>
+          <button type="button" class="rw-btn rw-btn-dark rw-btn-sm" data-rw-camera-open>Open camera</button>
+          <button type="button" class="rw-link-danger" data-rw-photo-clear id="rwPhotoClear"{% if not photo_data %} hidden{% endif %}>Remove photo</button>
+          <span class="rw-photo-status" id="rwPhotoStatus"{% if not photo_data %} hidden{% endif %}>✓ Photo ready</span>
+        </div>
+      </div>
+      {% for error in form.photo.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+    </section>
+
+    <section class="rw-card rw-summary-card">
+      <div class="rw-card-head">
+        <span class="rw-step-no rw-summary-no">Σ</span>
+        <div><h3>Registration summary</h3><p>Live check before saving</p></div>
+      </div>
+      <dl class="rw-summary-list">
+        <div><dt>Patient</dt><dd data-rw-summary="name">—</dd></div>
+        <div><dt>Phone</dt><dd data-rw-summary="phone">—</dd></div>
+        <div><dt>Category</dt><dd data-rw-summary="category">—</dd></div>
+        <div><dt>Next UHID</dt><dd>#{{ next_mr }}</dd></div>
+        <div class="rw-summary-total"><dt>Payable</dt><dd>₹<span data-rw-total>{{ registration_total|floatformat:2 }}</span></dd></div>
+      </dl>
+    </section>
+
+    <div class="rw-duplicate" id="rwDuplicateWarning" role="status" aria-live="polite" hidden>
+      <strong>Possible existing patient found</strong>
+      <span id="rwDuplicateText"></span>
+      <div id="rwDuplicateMatches" class="rw-duplicate-matches"></div>
+    </div>
+  </aside>
+</div>
+
+{{ category_fees|json_script:"rw-category-fees" }}
+{{ default_registration_fee|json_script:"rw-default-fee" }}

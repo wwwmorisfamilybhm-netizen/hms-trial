@@ -95,7 +95,7 @@ def open_task_counts(patient_ids):
         return {}
     return {
         row["patient_id"]: row["n"]
-        for row in NurseTask.objects.filter(patient_id__in=list(patient_ids), status__in=OPEN)
+        for row in NurseTask.objects.filter(patient_id__in=list(patient_ids), status__in=OPEN, admission__isnull=True)
         .values("patient_id")
         .annotate(n=Count("id"))
     }
@@ -105,7 +105,7 @@ def open_tasks_for(patient, limit=8):
     from patients.models import NurseTask
 
     return list(
-        NurseTask.objects.filter(patient=patient, status__in=OPEN)
+        NurseTask.objects.filter(patient=patient, status__in=OPEN, admission__isnull=True)
         .select_related("assigned_to", "order")
         .order_by("-priority", "due_at", "created_at")[:limit]
     )
@@ -133,6 +133,7 @@ def ensure_task_for_order(order, actor):
     return NurseTask.objects.create(
         patient=patient,
         consultation=order.consultation,
+        admission_id=order.consultation.admission_id,
         order=order,
         kind=spec["kind"],
         source=spec["source"],

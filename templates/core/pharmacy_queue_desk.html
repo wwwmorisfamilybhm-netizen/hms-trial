@@ -49,7 +49,7 @@
             <span class="ph-qname">{{ record.consultation.patient.full_name }}</span>
             <span class="ph-qmeta">
               <span>{{ record.consultation.patient.uhid }}</span>
-              <span>{{ record.consultation.visit_token }}</span>
+              <span>{{ record.consultation.visit_token }}</span>{% if record.consultation.admission_id %}<span>{{ record.consultation.admission.number }} · {{ record.consultation.admission.current_bed }}</span>{% endif %}
               <span>₹{{ record.bill.amount_due }}</span>
               <span>Waiting {{ record.wait_since|timesince }}</span>
             </span>
@@ -61,7 +61,7 @@
         <a class="ph-qcard" href="{% url 'pharmacy_consultation' record.pk %}?{{ queue_state }}">
           <span class="ph-token">{{ record.visit_token }}</span>
           <span class="ph-qmain">
-            <span class="ph-qname">{{ record.patient.full_name }}</span>
+            <span class="ph-qname">{{ record.patient.full_name }}</span>{% if record.admission_id %}<span>{{ record.admission.number }} · {{ record.admission.current_bed }}</span>{% endif %}
             <span class="ph-qmeta">
               <span>{{ record.patient.uhid }}</span>
               <span>{% firstof record.doctor.get_full_name record.doctor.username "Doctor" %}</span>

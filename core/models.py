@@ -79,6 +79,30 @@ class UserProfile(models.Model):
         return f"{self.user.username} — {self.get_designation_display()}"
 
 
+def available_doctor_accounts():
+    """Active login accounts allocated as Doctor in Admin.
+
+    This is the single source of doctors that dashboards load for assignment
+    (OPD desk, doctor queue, reception roster, appointment booking). Accounts
+    that are inactive — or not designated Doctor in Admin — never appear.
+    """
+    return (
+        User.objects.filter(
+            is_active=True,
+            profile__designation=UserProfile.Designation.DOCTOR,
+        )
+        .select_related("profile")
+        .order_by("first_name", "username")
+    )
+
+
+def doctor_display_name(user):
+    """``Dr. <full name>`` for a doctor login account, or ``""`` if unassigned."""
+    if user is None:
+        return ""
+    return f"Dr. {user.get_full_name() or user.username}"
+
+
 @receiver(post_save, sender=User)
 def create_or_save_user_profile(sender, instance, created, **kwargs):
     """Automatically ensure a UserProfile exists for every User."""

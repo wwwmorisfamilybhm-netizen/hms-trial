@@ -468,6 +468,8 @@ class InitialAssessment(models.Model):
 
 
 class ConsultationSession(models.Model):
+    admission = models.ForeignKey("inpatient.Admission", null=True, blank=True, on_delete=models.PROTECT, related_name="consultations")
+
     """A doctor consultation encounter in Doctor's Desk."""
 
     class Status(models.TextChoices):
@@ -986,6 +988,8 @@ class NurseQueueTicket(models.Model):
 
 
 class NurseTask(models.Model):
+    admission = models.ForeignKey("inpatient.Admission", null=True, blank=True, on_delete=models.PROTECT, related_name="tasks")
+
     """Nursing to-do item (dressing, injection, monitoring, BP check …)."""
 
     class Kind(models.TextChoices):

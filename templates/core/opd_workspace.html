@@ -192,7 +192,7 @@
                 <span class="jc-demog">{{ selected.patient.age|default:"—" }}y / {{ selected.patient.get_gender_display|default:"—" }}</span>
               </div>
               {% if selected.appointment %}
-                <div class="jc-appt">Appointment {{ selected.appointment.date|date:"j M" }} · {{ selected.appointment.start_time|date:"H:i" }}{% if selected.appointment.doctor %} · Booked with {{ selected.appointment.doctor.full_name }}{% endif %}</div>
+                <div class="jc-appt">Appointment {{ selected.appointment.date|date:"j M" }} · {{ selected.appointment.start_time|date:"H:i" }}{% if selected.appointment.doctor %} · Booked with Dr. {{ selected.appointment.doctor.get_full_name|default:selected.appointment.doctor.username }}{% endif %}</div>
               {% endif %}
               <div class="jc-wait-pill">
                 <span class="jc-pulse-dot"></span>
@@ -361,6 +361,7 @@
               {% endif %}
 
             {% elif selected.consultation %}
+              <p><a class="jc-ghost" href="{% url 'inpatient_new' %}?consultation={{ selected.consultation.pk }}">Request inpatient admission →</a></p>
               <div class="jc-muted">
                 {% if selected.consultation.doctor %}
                   With <strong>Dr. {{ selected.consultation.doctor.get_full_name|default:selected.consultation.doctor.username }}</strong>
@@ -449,7 +450,7 @@
               <div class="jc-details-body">
                 <ol>
                   <li><time>{{ selected.patient.created_at|date:"H:i" }}</time> Visit registered</li>
-                  {% if selected.appointment %}<li><time>{{ selected.appointment.start_time|date:"H:i" }}</time> Appointment booked{% if selected.appointment.doctor %} · {{ selected.appointment.doctor.full_name }}{% endif %}</li>{% endif %}
+                  {% if selected.appointment %}<li><time>{{ selected.appointment.start_time|date:"H:i" }}</time> Appointment booked{% if selected.appointment.doctor %} · Dr. {{ selected.appointment.doctor.get_full_name|default:selected.appointment.doctor.username }}{% endif %}</li>{% endif %}
                   {% if selected.assessment %}<li><time>{{ selected.assessment.updated_at|date:"H:i" }}</time> Initial assessment saved</li>{% endif %}
                   {% if selected.consultation %}<li><time>{{ selected.consultation.updated_at|date:"H:i" }}</time> Consultation {{ selected.consultation.get_status_display|lower }}</li>{% for order in selected.consultation.orders.all %}<li><time>{{ order.created_at|date:"H:i" }}</time> {{ order.name }} · {{ order.status }}</li>{% endfor %}{% endif %}
                 </ol>

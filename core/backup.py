@@ -18,7 +18,8 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection, transaction
 from django.utils import timezone
 
-from appointments.models import Appointment, Doctor
+from appointments.models import Appointment
+from core.models import available_doctor_accounts
 from patients.models import Patient
 
 
@@ -74,18 +75,19 @@ def _patient_record(patient):
         }
 
     appointments = []
-    for appointment in patient.appointments.select_related("doctor").all():
+    for appointment in patient.appointments.select_related("doctor", "doctor__profile").all():
         doctor = appointment.doctor
+        profile = getattr(doctor, "profile", None) if doctor else None
         appointments.append({
             "source_appointment_id": appointment.pk,
             "doctor": {
                 "source_doctor_id": doctor.pk,
+                "username": doctor.username,
                 "first_name": doctor.first_name,
                 "last_name": doctor.last_name,
-                "specialty": doctor.specialty,
-                "phone": doctor.phone,
+                "specialty": profile.specialty if profile else "",
                 "email": doctor.email,
-            },
+            } if doctor else None,
             "appointment": _model_values(
                 appointment,
                 exclude=("patient", "doctor"),
@@ -250,22 +252,35 @@ def _restore_photo(patient, photo, photo_payload, saved_files):
     saved_files.append(patient.photo.name)
 
 
-def _get_or_create_doctor(data):
+def _find_backup_doctor(data):
+    """Match an archived appointment doctor to an active Admin doctor login.
+
+    Archives exported before appointments pointed at login accounts carry only
+    catalogue name/specialty details. When no active doctor-designated account
+    matches, the appointment is imported unassigned instead of failing.
+    """
     if not isinstance(data, dict):
-        raise BackupArchiveError("An appointment is missing its doctor details.")
-    values = _clean_model_values(
-        Doctor,
-        {key: data[key] for key in ("first_name", "last_name", "specialty", "phone", "email") if key in data},
-    )
-    if not values.get("first_name") or not values.get("last_name"):
-        raise BackupArchiveError("An appointment contains incomplete doctor details.")
-    doctor = Doctor.objects.filter(**values).first()
-    if doctor:
-        return doctor
-    source_id = data.get("source_doctor_id")
-    if isinstance(source_id, int) and source_id > 0 and not Doctor.objects.filter(pk=source_id).exists():
-        return Doctor.objects.create(pk=source_id, **values)
-    return Doctor.objects.create(**values)
+        return None
+    doctors = available_doctor_accounts()
+    username = str(data.get("username") or "").strip()
+    if username:
+        doctor = doctors.filter(username__iexact=username).first()
+        if doctor:
+            return doctor
+    email = str(data.get("email") or "").strip()
+    first_name = str(data.get("first_name") or "").strip()
+    last_name = str(data.get("last_name") or "").strip()
+    if email:
+        doctor = doctors.filter(email__iexact=email).first()
+        if doctor:
+            return doctor
+    if first_name or last_name:
+        matches = doctors.filter(
+            first_name__iexact=first_name, last_name__iexact=last_name
+        )
+        if matches.count() == 1:
+            return matches.first()
+    return None
 
 
 def import_patient_backup(upload):
@@ -318,7 +333,7 @@ def import_patient_backup(upload):
                 if not isinstance(appointments, list):
                     raise BackupArchiveError(f"Patient record {source_id} has an invalid appointments list.")
                 for appointment_record in appointments:
-                    doctor = _get_or_create_doctor(appointment_record.get("doctor"))
+                    doctor = _find_backup_doctor(appointment_record.get("doctor"))
                     appointment_values = _clean_model_values(
                         Appointment,
                         appointment_record.get("appointment"),
@@ -336,7 +351,7 @@ def import_patient_backup(upload):
                         )
                 created_count += 1
 
-            sequence_sql = connection.ops.sequence_reset_sql(no_style(), [Patient, Doctor, Appointment])
+            sequence_sql = connection.ops.sequence_reset_sql(no_style(), [Patient, Appointment])
             with connection.cursor() as cursor:
                 for statement in sequence_sql:
                     cursor.execute(statement)

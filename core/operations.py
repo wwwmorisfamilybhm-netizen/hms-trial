@@ -8,8 +8,9 @@ from django.utils import timezone
 from patients.models import (
     Medicine, MedicineBatch, StockMovement, PrescriptionItem, PharmacyIssue,
     PharmacyIssueLine, BatchAllocation, PatientBill, OPDAuditEvent, ClinicalOrder,
-    PharmacySettings, PharmacySupplier, PharmacyPurchase, PharmacyPurchaseLine,
-    PharmacySale, PharmacySaleLine, PharmacyReturn, StockTransfer, PharmacyAudit,
+    ConsultationSession, PharmacySettings, PharmacySupplier, PharmacyPurchase,
+    PharmacyPurchaseLine, PharmacySale, PharmacySaleLine, PharmacyReturn,
+    StockTransfer, PharmacyAudit,
 )
 from .consultation_pricing import charge_discount
 
@@ -536,6 +537,321 @@ def set_bill_status(*, user, bill, next_status, payment_method="", payment_refer
     )
     if issue:
         event(user, bill.patient, "pharmacy_payment_updated", f"{bill.bill_number}: pending", issue_id=issue.pk, bill_id=bill.pk)
+
+
+# ── Bill Counter line removal ──────────────────────────────────────────────
+# The counter may remove a pending charge line (service, medicine, or a
+# single-line fee bill) before money is collected. Every removal is a
+# cancellation with an audit event — records are never hard-deleted, paid
+# bills are never touched, and work already started/handed over is locked.
+# Writes go through queryset .update() (pending-only claims), the same
+# pattern reserve_issue/cancel_issue use for pharmacy bill snapshots.
+
+def _require_bill_counter(user):
+    if not is_admin(user) and designation(user) != "registration_desk":
+        raise PermissionDenied("Bill Counter access required.")
+
+
+def _pending_due(bill):
+    return bill.amount_due if bill.status == PatientBill.Status.PENDING else Decimal("0")
+
+
+@transaction.atomic
+def remove_service_charge(*, user, order):
+    """Cancel one not-yet-started service order and its pending charge."""
+    _require_bill_counter(user)
+    # Lock plain rows first: select_for_update cannot span the nullable
+    # bill join on PostgreSQL.
+    order = ClinicalOrder.objects.select_for_update().get(pk=order.pk)
+    if order.bill_id is None:
+        raise ValidationError("Only a pending service charge can be removed.")
+    bill = PatientBill.objects.select_for_update().get(pk=order.bill_id)
+    if bill.status != PatientBill.Status.PENDING:
+        raise ValidationError("Only a pending service charge can be removed.")
+    if order.status != "Ordered":
+        raise ValidationError(
+            f"{order.name}: the service has already started and cannot be removed at the counter."
+        )
+    patient = order.consultation.patient
+    before_due = bill.amount_due
+    removed_amount = order.price or (
+        order.service_definition.price if order.service_definition_id else Decimal("0")
+    )
+    ClinicalOrder.objects.filter(pk=order.pk, status="Ordered").update(
+        status="Cancelled", bill=None, updated_by=user
+    )
+    has_remaining = bill.service_orders.exclude(status="Cancelled").exists()
+    if has_remaining:
+        new_amount = max(bill.amount - removed_amount, Decimal("0"))
+        new_discount = charge_discount(new_amount, order.consultation)
+        if not PatientBill.objects.filter(
+            pk=bill.pk, status=PatientBill.Status.PENDING
+        ).update(amount=new_amount, discount=new_discount):
+            raise ValidationError("This bill changed while it was being removed. Refresh and try again.")
+    elif not PatientBill.objects.filter(
+        pk=bill.pk, status=PatientBill.Status.PENDING
+    ).update(status=PatientBill.Status.CANCELLED):
+        raise ValidationError("This bill changed while it was being removed. Refresh and try again.")
+    after_bill = PatientBill.objects.get(pk=bill.pk)
+    delta = before_due - _pending_due(after_bill)
+    event(
+        user, patient, "bill_line_removed",
+        f"Removed service charge {order.name} · ₹{delta}",
+        bill_id=bill.pk, order_id=order.pk,
+    )
+    return {"kind": "service", "name": order.name, "amount": delta, "bill_id": bill.pk}
+
+
+@transaction.atomic
+def remove_pharmacy_line(*, user, line):
+    """Remove one medicine line from an unpaid, not-yet-handed-over issue.
+
+    Releases the line's batch/prescription reservations (mirroring
+    cancel_issue), then reprices the bill from the remaining lines; removing
+    the last line cancels the issue and its bill.
+    """
+    _require_bill_counter(user)
+    line = (
+        PharmacyIssueLine.objects.select_for_update()
+        .select_related("issue__bill", "issue__consultation__patient")
+        .get(pk=line.pk)
+    )
+    issue = line.issue
+    bill = PatientBill.objects.select_for_update().get(pk=issue.bill_id)
+    if issue.status == PharmacyIssue.Status.DISPENSED:
+        raise ValidationError(f"{line.medicine_name}: medicines were already handed over.")
+    if issue.status != PharmacyIssue.Status.AWAITING_PAYMENT:
+        raise ValidationError(f"{line.medicine_name}: this pharmacy issue is no longer awaiting payment.")
+    if bill.status != PatientBill.Status.PENDING:
+        raise ValidationError("Only a pending pharmacy charge can be removed.")
+    patient = issue.consultation.patient
+    before_due = bill.amount_due
+    for allocation in (
+        BatchAllocation.objects.select_for_update()
+        .filter(line_id=line.pk)
+        .select_related("batch")
+    ):
+        if not MedicineBatch.objects.filter(
+            pk=allocation.batch_id, reserved__gte=allocation.quantity
+        ).update(reserved=F("reserved") - allocation.quantity):
+            raise ValidationError("The reserved batch balance needs review.")
+        if not PrescriptionItem.objects.filter(
+            pk=line.prescription_id, reserved_quantity__gte=allocation.quantity
+        ).update(reserved_quantity=F("reserved_quantity") - allocation.quantity):
+            raise ValidationError("The reserved prescription balance needs review.")
+        allocation.delete()
+    name = line.medicine_name
+    line.delete()
+    remaining = list(PharmacyIssueLine.objects.filter(issue_id=issue.pk).order_by("pk"))
+    if remaining:
+        total = sum((item.total for item in remaining), Decimal("0"))
+        discount = charge_discount(total, issue.consultation)
+        if not PatientBill.objects.filter(
+            pk=bill.pk, status=PatientBill.Status.PENDING
+        ).update(amount=total, discount=discount):
+            raise ValidationError("This bill changed while it was being removed. Refresh and try again.")
+    else:
+        if not PatientBill.objects.filter(
+            pk=bill.pk, status=PatientBill.Status.PENDING
+        ).update(status=PatientBill.Status.CANCELLED):
+            raise ValidationError("This bill changed while it was being removed. Refresh and try again.")
+        PharmacyIssue.objects.filter(
+            pk=issue.pk, status=PharmacyIssue.Status.AWAITING_PAYMENT
+        ).update(status=PharmacyIssue.Status.CANCELLED)
+    after_bill = PatientBill.objects.get(pk=bill.pk)
+    delta = before_due - _pending_due(after_bill)
+    event(
+        user, patient, "bill_line_removed",
+        f"Removed medicine charge {name} · ₹{delta}",
+        bill_id=bill.pk, issue_id=issue.pk,
+    )
+    return {"kind": "pharmacy", "name": name, "amount": delta, "bill_id": bill.pk}
+
+
+@transaction.atomic
+def remove_bill_charge(*, user, bill):
+    """Cancel a pending single-line bill (registration / doctor / appointment fee)."""
+    _require_bill_counter(user)
+    bill = PatientBill.objects.select_for_update().select_related("patient").get(pk=bill.pk)
+    if bill.status != PatientBill.Status.PENDING:
+        raise ValidationError("Only a pending bill can be removed.")
+    if bill.source == PatientBill.Source.SERVICE and bill.service_orders.exclude(
+        status="Cancelled"
+    ).exists():
+        raise ValidationError("This service bill is removed one service at a time.")
+    if bill.source == PatientBill.Source.PHARMACY and PharmacyIssue.objects.filter(
+        bill_id=bill.pk
+    ).exists():
+        raise ValidationError("This pharmacy bill is removed one medicine at a time.")
+    before_due = bill.amount_due
+    if not PatientBill.objects.filter(
+        pk=bill.pk, status=PatientBill.Status.PENDING
+    ).update(status=PatientBill.Status.CANCELLED):
+        raise ValidationError("This bill changed while it was being removed. Refresh and try again.")
+    event(
+        user, bill.patient, "bill_line_removed",
+        f"Removed charge {bill.description} · ₹{before_due}",
+        bill_id=bill.pk,
+    )
+    return {
+        "kind": "bill", "name": bill.description,
+        "amount": before_due, "bill_id": bill.pk,
+    }
+
+
+@transaction.atomic
+def remove_unpriced_prescription(*, user, prescription):
+    """Cancel an unissued, unpriced prescription balance from the counter.
+
+    The line has no bill yet (pharmacy never prepared an issue), so there is
+    no charge to reverse — cancelling the unissued balance is what takes it
+    out of the counter queue. Stock reserved by a prepared issue must be
+    released through that issue first.
+    """
+    _require_bill_counter(user)
+    prescription = (
+        PrescriptionItem.objects.select_for_update()
+        .select_related("consultation__patient")
+        .get(pk=prescription.pk)
+    )
+    if prescription.consultation.status != ConsultationSession.Status.COMPLETED:
+        raise ValidationError(
+            "Only prescriptions from a completed visit appear at the counter."
+        )
+    if PharmacyIssueLine.objects.filter(
+        prescription_id=prescription.pk,
+        issue__status__in=(
+            PharmacyIssue.Status.AWAITING_PAYMENT,
+            PharmacyIssue.Status.DISPENSED,
+        ),
+    ).exists():
+        raise ValidationError(
+            "This medicine is already prepared in a pharmacy bill; remove it from that bill instead."
+        )
+    if prescription.reserved_quantity:
+        raise ValidationError("Stock is reserved in a pharmacy issue; cancel that issue first.")
+    if prescription.dispense_status == "dispensed":
+        raise ValidationError("This prescription has already been fully dispensed.")
+    if prescription.dispense_status == "cancelled":
+        raise ValidationError("This prescription balance is already cancelled.")
+    if not PrescriptionItem.objects.filter(
+        pk=prescription.pk, reserved_quantity=0
+    ).exclude(dispense_status__in=("cancelled", "dispensed")).update(
+        dispense_status="cancelled"
+    ):
+        raise ValidationError("The prescription changed. Refresh and try again.")
+    event(
+        user,
+        prescription.consultation.patient,
+        "prescription_balance_cancelled",
+        f"Unissued balance cancelled from Bill Counter: {prescription.medicine_name}",
+        prescription_id=prescription.pk,
+    )
+    return {
+        "kind": "unpriced", "name": prescription.medicine_name,
+        "amount": Decimal("0"), "bill_id": None,
+    }
+
+
+def remove_counter_line(*, user, kind, pk):
+    """Remove one Bill Counter line ('service', 'pharmacy', 'bill', or 'unpriced')."""
+    try:
+        if kind == "service":
+            return remove_service_charge(user=user, order=ClinicalOrder(pk=pk))
+        if kind == "pharmacy":
+            return remove_pharmacy_line(user=user, line=PharmacyIssueLine(pk=pk))
+        if kind == "bill":
+            return remove_bill_charge(user=user, bill=PatientBill(pk=pk))
+        if kind == "unpriced":
+            return remove_unpriced_prescription(
+                user=user, prescription=PrescriptionItem(pk=pk)
+            )
+    except (
+        ClinicalOrder.DoesNotExist,
+        PharmacyIssueLine.DoesNotExist,
+        PatientBill.DoesNotExist,
+        PrescriptionItem.DoesNotExist,
+    ):
+        raise ValidationError("This charge no longer exists. Refresh the counter.")
+    raise ValidationError("Unknown charge type.")
+
+
+@transaction.atomic
+def clear_patient_pending_charges(*, user, patient):
+    """Remove every removable pending charge for one patient.
+
+    Blocked lines (service started, medicines handed over, changed bills)
+    are skipped and reported; the rest are removed in the same transaction.
+    """
+    _require_bill_counter(user)
+    removed = []
+    skipped = []
+    bills = list(
+        PatientBill.objects.filter(
+            patient=patient, status=PatientBill.Status.PENDING
+        )
+        .order_by("created_at", "pk")
+        .prefetch_related("service_orders", "pharmacy_issue__lines")
+    )
+    for bill in bills:
+        try:
+            if bill.source == PatientBill.Source.SERVICE:
+                orders = [
+                    order for order in bill.service_orders.all()
+                    if order.status != "Cancelled"
+                ]
+                if not orders:
+                    removed.append(remove_bill_charge(user=user, bill=bill))
+                for order in orders:
+                    try:
+                        removed.append(remove_service_charge(user=user, order=order))
+                    except ValidationError as exc:
+                        skipped.append(f"{order.name}: {' '.join(exc.messages)}")
+            elif bill.source == PatientBill.Source.PHARMACY:
+                issue = PharmacyIssue.objects.filter(bill=bill).first()
+                if issue is None:
+                    removed.append(remove_bill_charge(user=user, bill=bill))
+                elif issue.status != PharmacyIssue.Status.AWAITING_PAYMENT:
+                    skipped.append(
+                        f"{bill.description}: medicines already handed over."
+                        if issue.status == PharmacyIssue.Status.DISPENSED
+                        else f"{bill.description}: pharmacy issue is no longer awaiting payment."
+                    )
+                else:
+                    for line in list(issue.lines.all()):
+                        try:
+                            removed.append(remove_pharmacy_line(user=user, line=line))
+                        except ValidationError as exc:
+                            skipped.append(f"{line.medicine_name}: {' '.join(exc.messages)}")
+            else:
+                removed.append(remove_bill_charge(user=user, bill=bill))
+        except ValidationError as exc:
+            skipped.append(f"{bill.description}: {' '.join(exc.messages)}")
+    # Unpriced prescription balances (released, never prepared into an issue)
+    # have no bill, so the loop above never reaches them — sweep them here.
+    unpriced = (
+        PrescriptionItem.objects.filter(
+            consultation__patient=patient,
+            consultation__status=ConsultationSession.Status.COMPLETED,
+            released_at__isnull=False,
+        )
+        .exclude(dispense_status="cancelled")
+        .order_by("pk")
+    )
+    for rx in unpriced:
+        if PharmacyIssueLine.objects.filter(
+            prescription_id=rx.pk,
+            issue__status__in=(
+                PharmacyIssue.Status.AWAITING_PAYMENT,
+                PharmacyIssue.Status.DISPENSED,
+            ),
+        ).exists():
+            continue  # handled above as pharmacy bill lines
+        try:
+            removed.append(remove_unpriced_prescription(user=user, prescription=rx))
+        except ValidationError as exc:
+            skipped.append(f"{rx.medicine_name}: {' '.join(exc.messages)}")
+    return {"removed": removed, "skipped": skipped}
 
 
 def prescription_payload(item):

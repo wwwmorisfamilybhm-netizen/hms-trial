@@ -1,0 +1,116 @@
+<div class="rw-step" data-step-name="appointment">
+  <div class="rw-step-head">
+    <div>
+      <span class="rw-kicker">STEP 2 OF 3 · APPOINTMENT</span>
+      <h2>Book the appointment</h2>
+      <p>Choose the doctor, date and token slot for this OPD visit. The visit is already created — this step completes the booking.</p>
+    </div>
+    <div class="rw-head-meta">
+      <span class="rw-meta-chip rw-meta-lime">UHID <strong>#{{ patient.uhid|default:patient.pk }}</strong></span>
+      {% if assigned_token %}<span class="rw-meta-chip rw-meta-token">TOKEN <strong>#{{ assigned_token }}</strong></span>{% endif %}
+    </div>
+  </div>
+
+  <form method="post"
+        action="{% url 'registration_wizard_appointment' appointment.pk %}"
+        class="rw-step-form"
+        data-step="appointment"
+        data-appointment-id="{{ appointment.pk }}"
+        data-token-number="{{ appointment.token_number|default:'' }}"
+        data-doctor-id="{{ appointment.doctor_id|default:'' }}"
+        data-date="{{ appointment.date|date:'Y-m-d' }}"
+        autocomplete="off"
+        novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="wizard" value="1">
+
+    <div class="rw-body-grid rw-appointment-grid">
+      <div class="rw-main">
+        <section class="rw-card rw-patient-strip">
+          <div class="rw-patient-avatar">{{ patient.first_name|slice:":1"|upper }}{{ patient.last_name|slice:":1"|upper }}</div>
+          <div class="rw-patient-strip-info">
+            <span class="rw-kicker">NEWLY REGISTERED</span>
+            <strong>{{ patient.full_name }}</strong>
+            <span>UHID #{{ patient.uhid|default:patient.pk }} · {{ patient.phone|default:"No phone" }} · {{ patient.patient_category|default:"GENERAL" }}</span>
+          </div>
+          <span class="rw-strip-status">Registered ✓</span>
+        </section>
+
+        <section class="rw-card">
+          <div class="rw-card-head">
+            <span class="rw-step-no">1</span>
+            <div><h3>Appointment details</h3><p>The same doctor list as the Appointment Desk</p></div>
+          </div>
+          <div class="rw-form-grid rw-cols-2">
+            <div class="rw-field rw-span-2">
+              <label for="{{ form.doctor.id_for_label }}">Doctor</label>
+              {{ form.doctor }}
+              <span class="rw-help">Leave blank to assign the appointment doctor later at the OPD desk.</span>
+              {% for error in form.doctor.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+            </div>
+            <div class="rw-field">
+              <label for="{{ form.date.id_for_label }}">Date</label>
+              <div class="rw-date-picker">
+                <div class="rw-date-controls">
+                  <button type="button" class="rw-step-btn" data-rw-day-step="-1" aria-label="Previous day">‹</button>
+                  {{ form.date }}
+                  <button type="button" class="rw-step-btn" data-rw-day-step="1" aria-label="Next day">›</button>
+                </div>
+                <div class="rw-chip-row">
+                  <button type="button" class="rw-chip" data-rw-day-offset="0">Today</button>
+                  <button type="button" class="rw-chip" data-rw-day-offset="1">Tomorrow</button>
+                  <button type="button" class="rw-chip" data-rw-day-offset="7">+7 days</button>
+                </div>
+              </div>
+              {% for error in form.date.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+            </div>
+            <div class="rw-field">
+              <label for="{{ form.reason.id_for_label }}">Reason</label>
+              {{ form.reason }}
+              {% for error in form.reason.errors %}<span class="rw-error">{{ error }}</span>{% endfor %}
+            </div>
+            <div class="rw-field rw-span-2">
+              <div class="rw-selected-slot" data-rw-selected-slot>
+                <span class="rw-selected-icon" aria-hidden="true">#</span>
+                <div>
+                  <span class="rw-kicker">SELECTED TOKEN</span>
+                  <strong data-rw-selected-token>{% if assigned_token %}Token #{{ assigned_token }}{% else %}Token assigned on save{% endif %}</strong>
+                  <span data-rw-selected-time>{% if selected_time_display %}{{ selected_time_display }}{% else %}Choose a slot from the board{% endif %} · {{ slot_minutes }} min</span>
+                </div>
+                <span class="rw-selected-change">Pick any free row →</span>
+              </div>
+            </div>
+          </div>
+          {{ form.start_time }}
+          {{ form.duration_minutes }}
+          {% if form.non_field_errors %}<div class="rw-alert rw-alert-error" role="alert">{% for error in form.non_field_errors %}<span>{{ error }}</span>{% endfor %}</div>{% endif %}
+          {% for error in form.start_time.errors %}<div class="rw-alert rw-alert-error" role="alert">{{ error }}</div>{% endfor %}
+          {% for error in form.duration_minutes.errors %}<div class="rw-alert rw-alert-error" role="alert">{{ error }}</div>{% endfor %}
+        </section>
+
+        <div class="rw-inline-note">
+          <strong>Why this token board?</strong>
+          Tokens are assigned in booking order for the selected doctor and date. Past and already-booked slots cannot be selected.
+        </div>
+      </div>
+
+      <aside class="rw-rail rw-token-rail">
+        <div id="rwTokenBoard" data-rw-token-board>
+          {% include "core/registration_wizard/_token_board.html" %}
+        </div>
+      </aside>
+    </div>
+
+    <div class="rw-step-footer">
+      <div class="rw-footer-note">
+        <span class="rw-footer-total">Selected <strong data-rw-footer-slot>{% if selected_time_display %}{{ selected_time_display }}{% else %}—{% endif %}</strong></span>
+        <span>You can skip this step and pay the registration fee now; the appointment can be booked later.</span>
+      </div>
+      <div class="rw-footer-actions">
+        <button type="button" class="rw-btn rw-btn-ghost" data-rw-close>Cancel</button>
+        <a href="{% url 'registration_wizard_payment' appointment.pk %}" class="rw-btn rw-btn-outline" data-rw-skip>Skip to payment</a>
+        <button type="submit" class="rw-btn rw-btn-lime" data-rw-submit>Save &amp; continue <span aria-hidden="true">→</span></button>
+      </div>
+    </div>
+  </form>
+</div>

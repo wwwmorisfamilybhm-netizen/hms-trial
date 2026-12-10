@@ -1,45 +1,9 @@
 from datetime import date, datetime, timedelta
 
+from django.conf import settings
 from django.db import models
 
 from patients.models import Patient
-
-
-class Doctor(models.Model):
-    """A doctor working at the hospital."""
-
-    SPECIALTIES = [
-        ("GEN", "General Medicine"),
-        ("CAR", "Cardiology"),
-        ("DER", "Dermatology"),
-        ("PED", "Pediatrics"),
-        ("ORT", "Orthopedics"),
-        ("GYN", "Gynecology"),
-        ("NEU", "Neurology"),
-        ("ENT", "ENT"),
-        ("OPT", "Ophthalmology"),
-        ("PSY", "Psychiatry"),
-    ]
-
-    first_name = models.CharField(max_length=100)
-    last_name = models.CharField(max_length=100)
-    specialty = models.CharField(max_length=3, choices=SPECIALTIES, blank=True)
-    phone = models.CharField(max_length=30, blank=True)
-    email = models.EmailField(blank=True)
-
-    class Meta:
-        ordering = ["last_name"]
-
-    def __str__(self):
-        return f"Dr. {self.first_name} {self.last_name}"
-
-    @property
-    def full_name(self):
-        return f"Dr. {self.first_name} {self.last_name}"
-
-    @property
-    def specialty_display(self):
-        return self.get_specialty_display() if self.specialty else "—"
 
 
 class Appointment(models.Model):
@@ -54,9 +18,13 @@ class Appointment(models.Model):
     patient = models.ForeignKey(
         Patient, on_delete=models.CASCADE, related_name="appointments"
     )
+    # Only active login accounts designated Doctor in Admin can be assigned;
+    # see core.models.available_doctor_accounts.
     doctor = models.ForeignKey(
-        Doctor, on_delete=models.PROTECT, related_name="appointments",
-        null=True, blank=True,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="appointments", null=True, blank=True,
+        verbose_name="Doctor",
+        help_text="Active doctor login account (Admin → Staff assignments → Doctor).",
     )
     date = models.DateField()
     start_time = models.TimeField()
@@ -68,6 +36,7 @@ class Appointment(models.Model):
         max_length=255, help_text="Reason for the visit"
     )
     notes = models.TextField(blank=True, help_text="Doctor's notes after the visit")
+    token_number = models.PositiveIntegerField(null=True, blank=True, verbose_name="Token")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -77,7 +46,14 @@ class Appointment(models.Model):
             models.UniqueConstraint(
                 fields=["doctor", "date", "start_time"],
                 name="unique_doctor_slot",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["doctor", "date", "token_number"],
+                condition=models.Q(
+                    doctor__isnull=False, token_number__isnull=False
+                ),
+                name="unique_doctor_day_token",
+            ),
         ]
 
     def __str__(self):

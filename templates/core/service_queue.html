@@ -61,7 +61,7 @@
               {% if order.payment_pending %}<span class="np-badge urgent">Payment pending</span>{% endif %}
             </span>
             <span class="svc-order-meta">
-              <span>{{ order.consultation.patient.full_name }} · {{ order.consultation.patient.uhid|default:"No UHID" }}</span>
+              <span>{{ order.consultation.patient.full_name }} · {{ order.consultation.patient.uhid|default:"No UHID" }}</span>{% if order.consultation.admission_id %}<small>{{ order.consultation.admission.number }} · {{ order.consultation.admission.current_bed }}</small>{% endif %}
               <span>Dr {% firstof order.consultation.doctor.get_full_name order.consultation.doctor.username '—' %}</span>
               <span>Waiting {{ order.created_at|timesince }}</span>
               {% if order.assigned_staff %}<span>{{ order.assigned_staff.get_full_name|default:order.assigned_staff.username }}</span>{% endif %}
@@ -84,7 +84,7 @@
         <div class="svc-patient-head">
           <div>
             <div class="np-kicker">{{ department.name }} · Request #{{ selected.pk }}</div>
-            <h2 class="svc-patient-name">{{ selected.consultation.patient.full_name }}</h2>
+            <h2 class="svc-patient-name">{{ selected.consultation.patient.full_name }}</h2>{% if selected.consultation.admission_id %}<p class="ops-muted">{{ selected.consultation.admission.number }} · {{ selected.consultation.admission.current_bed }}</p>{% endif %}
             <p class="ops-muted">
               {{ selected.consultation.patient.uhid|default:"No UHID" }} · {{ selected.consultation.visit_token }}
               · Dr {% firstof selected.consultation.doctor.get_full_name selected.consultation.doctor.username '—' %}

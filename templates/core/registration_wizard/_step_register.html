@@ -1,0 +1,48 @@
+<div class="rw-step" data-step-name="register">
+  {% if wizard %}
+    <div class="rw-step-head">
+      <div>
+        <span class="rw-kicker">STEP 1 OF 3 · REGISTER</span>
+        <h2>New patient registration</h2>
+      </div>
+      <div class="rw-head-meta">
+        <span class="rw-meta-chip rw-meta-lime">NEXT UHID <strong>#{{ next_mr }}</strong></span>
+        <span class="rw-meta-chip">{% now "d M Y" %}</span>
+      </div>
+    </div>
+  {% endif %}
+
+  <form method="post"
+        action="{% url 'registration_desk_new' %}"
+        enctype="multipart/form-data"
+        class="rw-step-form"
+        data-step="register"
+        data-duplicate-url="{% url 'registration_check_duplicate' %}"
+        data-patient-detail-template="{% url 'patient_detail' 0 %}"
+        data-revisit-template="{% url 'registration_desk_revisit' 0 %}"
+        autocomplete="off"
+        novalidate>
+    {% csrf_token %}
+    {% if wizard %}<input type="hidden" name="wizard" value="1">{% endif %}
+
+    {% include "core/registration_wizard/_registration_fields.html" %}
+
+    <div class="rw-step-footer">
+      <div class="rw-footer-note">
+        <span class="rw-footer-total">Payable <strong>₹<span data-rw-total>{{ registration_total|floatformat:2 }}</span></strong></span>
+        <span>Next UHID #{{ next_mr }}</span>
+      </div>
+      <div class="rw-footer-actions">
+        {% if wizard %}
+          <button type="button" class="rw-btn rw-btn-ghost" data-rw-close>Cancel</button>
+          <button type="reset" class="rw-btn rw-btn-outline">Reset</button>
+          <button type="submit" class="rw-btn rw-btn-lime" data-rw-submit>Save &amp; continue <span aria-hidden="true">→</span></button>
+        {% else %}
+          <a href="{% url 'registration_desk' %}" class="rw-btn rw-btn-ghost">Cancel</a>
+          <button type="reset" class="rw-btn rw-btn-outline">Reset</button>
+          <button type="submit" class="rw-btn rw-btn-lime" data-rw-submit>Register patient &amp; print card <span aria-hidden="true">→</span></button>
+        {% endif %}
+      </div>
+    </div>
+  </form>
+</div>

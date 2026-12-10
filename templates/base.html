@@ -7,18 +7,30 @@
   <title>{% block title %}Cams HMS{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261204-emergency-wide">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Manrope:wght@800&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261210-sidebar-calendar">
   <link rel="stylesheet" href="{% static 'css/mindbloom.css' %}?v=20261102d">
   <link rel="stylesheet" href="{% static 'css/nurse_portal.css' %}?v=nursing-desk-5-shell">
   {% block page_styles %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}" data-role="{% if 'nurse' in request.resolver_match.url_name %}nurse{% else %}{{ request.session.designation|default:'' }}{% endif %}" data-compact-tables="{{ request.session.opd_preferences.compact_tables|yesno:'true,false' }}" data-logout-url="{% url 'logout' %}">
+{% if request.resolver_match.url_name == 'bill_command_center' %}
+{# The counter renders collapsed by default; restore an expand choice before first paint. #}
+<script>
+  (function () {
+    try {
+      if (sessionStorage.getItem("hms.bc.sidebar") === "expanded") {
+        document.body.classList.remove("bc-focus");
+      }
+    } catch (e) {}
+  })();
+</script>
+{% endif %}
 <div class="app">
 
   <!-- ============ SIDEBAR ============ -->
   <aside class="sidebar" id="appSidebar">
-    <a class="brand" href="{% if request.resolver_match.url_name == 'opd_inpatient_dashboard' %}{% url 'opd_inpatient_dashboard' %}{% elif request.session.designation == 'service_staff' %}{% url 'service_staff_dashboard' %}{% elif request.session.designation == 'pharmacy' %}{% url 'pharmacy_dashboard' %}{% elif request.session.designation == 'registration_desk' or request.resolver_match.url_name == 'reception_dashboard' or request.resolver_match.url_name == 'registration_desk' or request.resolver_match.url_name == 'emergency_registration' or request.resolver_match.url_name == 'bill_command_center' or request.resolver_match.url_name == 'pharmacy_billing' or request.resolver_match.url_name == 'lab_billing' or request.resolver_match.url_name == 'general_billing' or request.resolver_match.url_name == 'ip_billing' %}{% url 'reception_dashboard' %}{% elif request.session.designation == 'opd_assistant' or request.resolver_match.url_name == 'opd_assistant_dashboard' %}{% url 'opd_assistant_dashboard' %}{% elif request.session.designation == 'admin' or request.resolver_match.url_name == 'admin_dashboard' or request.resolver_match.url_name == 'admin_settings' or request.resolver_match.url_name == 'admin_backup_import' or request.resolver_match.url_name == 'admin_backup_export' %}{% url 'admin_dashboard' %}{% else %}{% url 'dashboard' %}{% endif %}">
+    <a class="brand" href="{% if inpatient_workspace %}{% url 'opd_inpatient_dashboard' %}{% elif request.session.designation == 'service_staff' %}{% url 'service_staff_dashboard' %}{% elif request.session.designation == 'pharmacy' %}{% url 'pharmacy_dashboard' %}{% elif request.session.designation == 'registration_desk' or request.resolver_match.url_name == 'reception_dashboard' or request.resolver_match.url_name == 'registration_desk' or request.resolver_match.url_name == 'emergency_registration' or request.resolver_match.url_name == 'bill_command_center' or request.resolver_match.url_name == 'pharmacy_billing' or request.resolver_match.url_name == 'lab_billing' or request.resolver_match.url_name == 'general_billing' or request.resolver_match.url_name == 'ip_billing' %}{% url 'reception_dashboard' %}{% elif request.session.designation == 'opd_assistant' or request.resolver_match.url_name == 'opd_assistant_dashboard' %}{% url 'opd_assistant_dashboard' %}{% elif request.session.designation == 'admin' or request.resolver_match.url_name == 'admin_dashboard' or request.resolver_match.url_name == 'admin_settings' or request.resolver_match.url_name == 'admin_backup_import' or request.resolver_match.url_name == 'admin_backup_export' %}{% url 'admin_dashboard' %}{% else %}{% url 'dashboard' %}{% endif %}">
       <span class="brand-mark">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M3 10l9-7 5 4-4 4z" fill="#d6f25f"/>
@@ -33,27 +45,32 @@
 
     {% if request.user.profile.designation == 'opd_assistant' or request.user.profile.designation == 'nurse' %}
       <nav class="workspace-switch" aria-label="Workspace">
-        <a href="{% url 'opd_assistant_dashboard' %}"{% if request.resolver_match.url_name != 'opd_inpatient_dashboard' %} aria-current="true"{% endif %}>OPD</a>
-        <a href="{% url 'opd_inpatient_dashboard' %}"{% if request.resolver_match.url_name == 'opd_inpatient_dashboard' %} aria-current="true"{% endif %}>Inpatient</a>
+        <a href="{% url 'opd_assistant_dashboard' %}"{% if not inpatient_workspace %} aria-current="true"{% endif %}>OPD</a>
+        <a href="{% url 'opd_inpatient_dashboard' %}"{% if inpatient_workspace %} aria-current="true"{% endif %}>Inpatient</a>
       </nav>
     {% endif %}
 
     {% block sidebar_controls %}{% endblock %}
 
     <nav class="side-nav">
-      {% if request.resolver_match.url_name == 'opd_inpatient_dashboard' %}
-        <a href="{% url 'opd_inpatient_dashboard' %}" class="nav-item active" aria-current="page"><span class="nav-label">Dashboard</span></a>
+      {% if inpatient_workspace %}
+        {% include 'inpatient/sidebar.html' %}
       {% elif request.session.designation == 'registration_desk' or request.resolver_match.url_name == 'reception_dashboard' or request.resolver_match.url_name == 'registration_desk' or request.resolver_match.url_name == 'emergency_registration' or request.resolver_match.url_name == 'bill_command_center' or request.resolver_match.url_name == 'pharmacy_billing' or request.resolver_match.url_name == 'lab_billing' or request.resolver_match.url_name == 'general_billing' or request.resolver_match.url_name == 'ip_billing' %}
         <!-- Registration Desk branch -->
         <a href="{% url 'emergency_registration' %}" class="rd-emergency-card"{% if request.resolver_match.url_name == 'emergency_registration' %} aria-current="page"{% endif %}>
-          <span class="rd-pulse-icon" aria-hidden="true">
-            <svg width="24" height="20" viewBox="0 0 30 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-              <path d="M2 12h6l3-7 4 14 4-11 2 4h7" opacity=".3"/>
-              <path class="rd-pulse-trace" pathLength="100" d="M2 12h6l3-7 4 14 4-11 2 4h7"/>
+          <span class="rd-emergency-ecg" aria-hidden="true">
+            <svg viewBox="0 0 230 80" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path class="rd-ecg-base" d="M0 51h45l8-4 8 4h15l8-13 8 27 9-39 10 25h17l8-7 8 7h86"/>
+              <path class="rd-ecg-run" pathLength="100" d="M0 51h45l8-4 8 4h15l8-13 8 27 9-39 10 25h17l8-7 8 7h86"/>
             </svg>
           </span>
-          <span class="rd-intake-label"><strong>Emergency</strong><small>Zero-Wait Intake</small></span>
-          <span class="rd-intake-arrow" aria-hidden="true">→</span>
+          <span class="rd-pulse-icon" aria-hidden="true">
+            <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/>
+              <path d="M5.8 12h3l1.5-2.5 2.3 5 1.5-2.5h3.6" stroke-width="1.7"/>
+            </svg>
+          </span>
+          <span class="rd-intake-label"><strong>Emergency</strong></span>
         </a>
 
         <div class="nav-section-label">Counter Command</div>
@@ -108,6 +125,7 @@
         </a>
       {% elif request.session.designation == 'doctor' %}
         <!-- Doctor branch -->
+        <a href="{% url 'doctor_inpatient' %}" class="nav-item"><span class="nav-label">Inpatient</span></a>
         <a href="{% url 'dashboard' %}" class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
           <span class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -209,6 +227,7 @@
 
     <div class="side-status-dock">
       {% if request.session.designation == 'registration_desk' or request.resolver_match.url_name == 'reception_dashboard' or request.resolver_match.url_name == 'registration_desk' or request.resolver_match.url_name == 'registration_desk_new' or request.resolver_match.url_name == 'patient_print_card' or request.resolver_match.url_name == 'emergency_registration' or request.resolver_match.url_name == 'bill_command_center' or request.resolver_match.url_name == 'pharmacy_billing' or request.resolver_match.url_name == 'lab_billing' or request.resolver_match.url_name == 'general_billing' or request.resolver_match.url_name == 'ip_billing' %}
+        {% include "core/_sidebar_calendar.html" %}
         <div class="side-profile-tile rd-side-profile">
           <div class="profile-avatar rd-avatar">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
@@ -291,7 +310,12 @@
   <!-- ============ MAIN ============ -->
   <div class="main">
     <header class="topbar">
-      {% if request.resolver_match.url_name == 'opd_inpatient_dashboard' or request.session.designation == 'registration_desk' or request.resolver_match.url_name == 'reception_dashboard' or request.resolver_match.url_name == 'registration_desk' or request.resolver_match.url_name == 'emergency_registration' or request.resolver_match.url_name == 'bill_command_center' or request.resolver_match.url_name == 'pharmacy_billing' or request.resolver_match.url_name == 'lab_billing' or request.resolver_match.url_name == 'general_billing' or request.resolver_match.url_name == 'ip_billing' or request.session.designation == 'pharmacy' or request.session.designation == 'opd_assistant' %}<button type="button" class="nav-mobile-toggle" id="receptionNavToggle" aria-label="Open navigation" aria-expanded="false" aria-controls="appSidebar"><span></span><span></span><span></span></button>{% endif %}
+      {% if inpatient_workspace or request.session.designation == 'registration_desk' or request.resolver_match.url_name == 'reception_dashboard' or request.resolver_match.url_name == 'registration_desk' or request.resolver_match.url_name == 'emergency_registration' or request.resolver_match.url_name == 'bill_command_center' or request.resolver_match.url_name == 'pharmacy_billing' or request.resolver_match.url_name == 'lab_billing' or request.resolver_match.url_name == 'general_billing' or request.resolver_match.url_name == 'ip_billing' or request.session.designation == 'pharmacy' or request.session.designation == 'opd_assistant' %}<button type="button" class="nav-mobile-toggle" id="receptionNavToggle" aria-label="Open navigation" aria-expanded="false" aria-controls="appSidebar"><span></span><span></span><span></span></button>{% endif %}
+      {% if request.resolver_match.url_name == 'bill_command_center' %}
+      <button type="button" class="bc-rail-toggle" id="bcRailToggle" aria-controls="appSidebar" aria-expanded="false" aria-label="Expand navigation" title="Expand navigation">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      {% endif %}
       <div class="doctor">
         <div class="avatar lav reception-avatar">
           {% if request.session.designation == 'registration_desk' or request.resolver_match.url_name == 'reception_dashboard' or request.resolver_match.url_name == 'registration_desk' or request.resolver_match.url_name == 'emergency_registration' or request.resolver_match.url_name == 'bill_command_center' or request.resolver_match.url_name == 'pharmacy_billing' or request.resolver_match.url_name == 'lab_billing' or request.resolver_match.url_name == 'general_billing' or request.resolver_match.url_name == 'ip_billing' %}
@@ -336,7 +360,7 @@
             <span class="doctor-spec">Pharmacy Portal</span>
           {% elif request.session.designation == 'opd_assistant' or 'opd' in request.resolver_match.url_name or 'nurse' in request.resolver_match.url_name %}
             <span class="doctor-name">OPD Assistant</span>
-            <span class="doctor-spec">{% if request.resolver_match.url_name == 'opd_inpatient_dashboard' %}Inpatient Desk Portal{% else %}OPD Desk Portal{% endif %}</span>
+            <span class="doctor-spec">{% if inpatient_workspace %}Inpatient Desk Portal{% else %}OPD Desk Portal{% endif %}</span>
           {% elif request.session.designation == 'admin' or request.resolver_match.url_name == 'admin_dashboard' or request.resolver_match.url_name == 'admin_settings' or request.resolver_match.url_name == 'admin_backup_import' or request.resolver_match.url_name == 'admin_backup_export' %}
             <span class="doctor-name">Hospital Admin</span>
             <span class="doctor-spec">Administration Portal</span>
@@ -458,7 +482,7 @@
     });
   })();
 </script>
-{% if request.resolver_match.url_name == 'opd_inpatient_dashboard' or request.session.designation == 'registration_desk' or request.resolver_match.url_name == 'reception_dashboard' or request.resolver_match.url_name == 'registration_desk' or request.resolver_match.url_name == 'emergency_registration' or request.resolver_match.url_name == 'bill_command_center' or request.resolver_match.url_name == 'pharmacy_billing' or request.resolver_match.url_name == 'lab_billing' or request.resolver_match.url_name == 'general_billing' or request.resolver_match.url_name == 'ip_billing' or request.session.designation == 'pharmacy' or request.session.designation == 'opd_assistant' %}<script>
+{% if inpatient_workspace or request.session.designation == 'registration_desk' or request.resolver_match.url_name == 'reception_dashboard' or request.resolver_match.url_name == 'registration_desk' or request.resolver_match.url_name == 'emergency_registration' or request.resolver_match.url_name == 'bill_command_center' or request.resolver_match.url_name == 'pharmacy_billing' or request.resolver_match.url_name == 'lab_billing' or request.resolver_match.url_name == 'general_billing' or request.resolver_match.url_name == 'ip_billing' or request.session.designation == 'pharmacy' or request.session.designation == 'opd_assistant' %}<script>
   (function () {
     var toggle = document.getElementById("receptionNavToggle");
     var sidebar = document.getElementById("appSidebar");
@@ -486,6 +510,92 @@
     });
   })();
 </script>{% endif %}
+<script>
+  /* Registration Desk sidebar mini calendar (see _sidebar_calendar.html) */
+  (function () {
+    var root = document.querySelector("[data-sidebar-calendar]");
+    if (!root) return;
+    var titleEl = root.querySelector("[data-cal-title]");
+    var grid = root.querySelector("[data-cal-grid]");
+    var selectedEl = root.querySelector("[data-cal-selected]");
+    var railBtn = document.querySelector("[data-cal-rail]");
+    var railDay = document.querySelector("[data-cal-rail-day]");
+    var railMonth = document.querySelector("[data-cal-rail-month]");
+    var now = new Date();
+    var view = new Date(now.getFullYear(), now.getMonth(), 1);
+    var selected = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var fmtTitle = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric" });
+    var fmtFull = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+    var fmtMonthShort = new Intl.DateTimeFormat("en-IN", { month: "short" });
+    function sameDay(a, b) {
+      return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    }
+    function isoLocal(d) {
+      var p = function (n) { return String(n).padStart(2, "0"); };
+      return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+    }
+    function render() {
+      titleEl.textContent = fmtTitle.format(view);
+      var first = new Date(view.getFullYear(), view.getMonth(), 1);
+      var start = new Date(view.getFullYear(), view.getMonth(), 1 - first.getDay());
+      var html = "";
+      for (var i = 0; i < 42; i++) {
+        var d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+        var dow = d.getDay();
+        var cls = "side-cal-day";
+        if (d.getMonth() !== view.getMonth()) cls += " is-other";
+        if (dow === 0 || dow === 6) cls += " is-weekend";
+        if (sameDay(d, selected)) cls += " is-selected";
+        var isToday = sameDay(d, now);
+        if (isToday) cls += " is-today";
+        html += '<button type="button" class="' + cls + '" data-cal-day="' + isoLocal(d) + '" aria-label="' + fmtFull.format(d) + (isToday ? ", today" : "") + '"' + (isToday ? ' aria-current="date"' : "") + ">" + d.getDate() + "</button>";
+      }
+      grid.innerHTML = html;
+      selectedEl.textContent = fmtFull.format(selected);
+      if (railBtn && railDay && railMonth) {
+        railDay.textContent = now.getDate();
+        railMonth.textContent = fmtMonthShort.format(now);
+        var railLabel = fmtFull.format(now) + " — expand navigation";
+        railBtn.setAttribute("aria-label", railLabel);
+        railBtn.title = railLabel;
+      }
+    }
+    root.addEventListener("click", function (event) {
+      var dayBtn = event.target.closest("[data-cal-day]");
+      if (dayBtn) {
+        var parts = dayBtn.dataset.calDay.split("-").map(Number);
+        selected = new Date(parts[0], parts[1] - 1, parts[2]);
+        view = new Date(parts[0], parts[1] - 1, 1);
+        render();
+      } else if (event.target.closest("[data-cal-prev]")) {
+        view = new Date(view.getFullYear(), view.getMonth() - 1, 1);
+        render();
+      } else if (event.target.closest("[data-cal-next]")) {
+        view = new Date(view.getFullYear(), view.getMonth() + 1, 1);
+        render();
+      } else if (event.target.closest("[data-cal-today]")) {
+        view = new Date(now.getFullYear(), now.getMonth(), 1);
+        selected = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        render();
+      }
+    });
+    if (railBtn) {
+      /* Collapsed rail only: the today tile expands the sidebar, mirroring
+         the counter's own rail toggle (state + stored choice + sync). */
+      railBtn.addEventListener("click", function () {
+        document.body.classList.remove("bc-focus");
+        try { sessionStorage.setItem("hms.bc.sidebar", "expanded"); } catch (e) {}
+        var toggle = document.getElementById("bcRailToggle");
+        if (toggle) {
+          toggle.setAttribute("aria-expanded", "true");
+          toggle.setAttribute("aria-label", "Collapse navigation");
+          toggle.setAttribute("title", "Collapse navigation");
+        }
+      });
+    }
+    render();
+  })();
+</script>
 {% block tail_scripts %}{% endblock %}
 <script>
   (function () {

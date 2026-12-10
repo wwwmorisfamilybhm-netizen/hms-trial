@@ -129,3 +129,7 @@ For product photos, **Search images** opens a pre-filled Google Images search. C
 For optional in-app online product-photo suggestions, set the server environment variable `BRAVE_SEARCH_API_KEY` to a Brave Search API subscription token with image-search access, then restart the application. Keys stay on the server. Search uses medicine details with India and English preferences. Staff approve a candidate or upload their own JPEG, PNG or WebP photo up to 5 MB. Approved photos appear in the catalogue, preparation screen and issue detail.
 
 Import source files use the private report storage directory and authenticated owner/admin download routes. Include this directory, medicine media files and the database in deployment backups.
+
+### Inpatient desk
+
+OPD Assistants can switch to **Inpatient** for admissions, beds, observations, care tasks, handovers and discharge. Doctors approve admission and clinical discharge through their Inpatient section. Configure wards and beds in Django Admin before use. See [inpatient setup and workflow](docs/inpatient.md).

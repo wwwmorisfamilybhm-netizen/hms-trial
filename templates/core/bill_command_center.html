@@ -1,232 +1,503 @@
 {% extends "base.html" %}
+{% load static %}
 
-{% block title %}Bill Command Center — Cams HMS{% endblock %}
+{% block title %}Bill Counter — Cams HMS{% endblock %}
 
-{% block heading %}
-  <div class="page-head" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
-    <div>
-      <h1>Bill Command Center</h1>
-      <p class="page-sub">Review pending doctor charges and registration fees, then open a payment slip.</p>
-    </div>
-    <span class="badge" style="background:var(--lime); color:var(--ink); padding:8px 16px; font-weight:800;">REGISTRATION DESK</span>
-  </div>
+{% block body_class %}bc-focus{% endblock %}
+
+{% block page_styles %}
+  <link rel="stylesheet" href="{% static 'css/billing_command_center.css' %}?v=bc-6">
 {% endblock %}
 
 {% block content %}
-<section class="card" style="border-radius:22px; padding:18px 22px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; background:#f7f5ff; border-color:#ddd6fe;">
-  <div>
-    <strong style="display:block; color:#6352b5; font-size:13px;">Post-consultation billing</strong>
-    <span style="color:var(--muted); font-size:12.5px;">Collect service and pharmacy payments after the doctor completes the visit.</span>
-  </div>
-  <div style="display:flex; gap:9px; flex-wrap:wrap;">
-    <a href="{% url 'post_consultation_billing' %}" class="btn" style="background:#6352b5; color:#fff; border:none;">Post-consultation queue · {{ post_consultation_count }}</a>
-    <a href="{% url 'pharmacy_billing' %}" class="btn btn-outline">Pharmacy billing</a>
-  </div>
-</section>
-<div class="billing-layout" style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; align-items:start;">
-<div style="display:grid; gap:20px; min-width:0;">
-  <section class="card" style="border-radius:22px; padding:24px;">
-    <form method="get" action="{% url 'bill_command_center' %}" style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end;">
-      <label for="bill-patient-search" style="display:grid; gap:7px; flex:1; min-width:220px; font-size:13px; font-weight:700; color:var(--ink);">
-        Search patient billing by name, UHID, or phone
-        <input id="bill-patient-search" type="search" name="q" value="{{ query }}" placeholder="Type a name, UHID, or phone…" style="width:100%; padding:12px 14px; border:1px solid var(--line); border-radius:12px; font:inherit;">
-      </label>
-      <button type="submit" class="btn" style="padding:12px 20px;">Search</button>
-      {% if query %}<a href="{% url 'bill_command_center' %}" class="btn btn-outline" style="padding:12px 18px;">Clear</a>{% endif %}
-    </form>
-  </section>
+<div class="bc-page">
+  <div class="bc-shell">
 
-  {% if query %}
-    <section class="card" style="border-radius:22px; padding:22px;">
-      <h2 style="font-size:17px; margin:0 0 14px;">Search results</h2>
-      {% if patients %}
-        <div style="display:grid; gap:9px;">
-          {% for patient in patients %}
-            <a href="?q={{ query|urlencode }}&amp;patient={{ patient.pk }}" style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding:13px 14px; border:1px solid var(--line); border-radius:13px; color:var(--ink); text-decoration:none; {% if selected_patient.pk == patient.pk %}background:var(--lav-soft);{% endif %}">
-              <span><strong>{{ patient.full_name }}</strong><small style="display:block; color:var(--muted); margin-top:4px;">UHID #{{ patient.uhid|default:patient.pk }} · {{ patient.phone|default:"No phone" }}</small></span>
-              <span aria-hidden="true">→</span>
-            </a>
-          {% endfor %}
+    {# ══════════════ COUNTER HEADER ══════════════ #}
+    <header class="bc-top">
+      <div class="bc-title-group">
+        <span class="bc-eyebrow">Registration Desk</span>
+        <h1 class="bc-title">Bill Counter</h1>
+        <p class="bc-title-links">
+          <a class="bc-filter-link" href="{% url 'post_consultation_billing' %}">Post-consultation · {{ post_consultation_count }}</a>
+          <a class="bc-filter-link" href="{% url 'pharmacy_billing' %}">Pharmacy billing</a>
+        </p>
+      </div>
+
+      <form class="bc-search" method="get" action="{% url 'bill_command_center' %}" role="search">
+        {% if selected_patient %}<input type="hidden" name="patient" value="{{ selected_patient.pk }}">{% endif %}
+        <label class="bc-sr" for="bc-q">Search patients</label>
+        <input id="bc-q" type="search" name="q" value="{{ query }}"
+               placeholder="Name, UHID, phone or bill no." autocomplete="off">
+        <button type="submit" class="bc-btn primary">Find</button>
+        {% if query %}<a class="bc-btn ghost" href="{% url 'bill_command_center' %}">Clear</a>{% endif %}
+      </form>
+
+      <dl class="bc-daybar">
+        <div class="bc-day-collected">
+          <dt>Collected today</dt>
+          <dd class="good">₹{{ kpi.paid_today_amount|floatformat:2 }}</dd>
         </div>
-      {% else %}
-        <p style="color:var(--muted); margin:0;">No patients match this search.</p>
-      {% endif %}
-    </section>
-  {% else %}
-    <section class="card" style="border-radius:22px; padding:32px; text-align:center; color:var(--muted);">
-      <h2 style="font-size:17px; color:var(--ink); margin:0 0 8px;">Find a patient to view billing</h2>
-      <p style="margin:0;">Search using the patient’s name, UHID, or phone number.</p>
-    </section>
-  {% endif %}
-
-  {% if selected_patient %}
-    <section class="card" style="border-radius:22px; padding:24px;">
-      <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; margin-bottom:18px;">
+        <div class="bc-day-dues">
+          <dt>Open dues</dt>
+          <dd class="warn">₹{{ kpi.pending_total|floatformat:2 }}</dd>
+        </div>
+        <div class="bc-day-bills">
+          <dt>Bills</dt>
+          <dd>{{ kpi.pending_count }}</dd>
+        </div>
         <div>
-          <p style="font-size:11px; letter-spacing:1px; font-weight:800; color:var(--muted); margin:0 0 5px;">PATIENT BILLING</p>
-          <h2 style="font-size:20px; margin:0;">{{ selected_patient.full_name }}</h2>
-          <p style="color:var(--muted); font-size:13px; margin:5px 0 0;">UHID #{{ selected_patient.uhid|default:selected_patient.pk }} · {{ selected_patient.phone|default:"No phone" }}</p>
+          <dt>Date</dt>
+          <dd class="bc-date">{% now "d M Y" %}</dd>
         </div>
-        <a href="{% url 'patient_detail' selected_patient.pk %}" class="btn btn-outline" style="font-size:12px; padding:8px 12px; white-space:nowrap;">Patient record</a>
-      </div>
-      <div style="display:grid; gap:10px;">
-        <div style="display:flex; justify-content:space-between; gap:12px;"><span>Registration fee</span><strong>₹{{ selected_patient.reg_fee|default:0|floatformat:2 }}</strong></div>
-        <div style="display:flex; justify-content:space-between; gap:12px;"><span>Consultation fee</span><strong>₹{{ selected_patient.con_fee|default:0|floatformat:2 }}</strong></div>
-        <div style="display:flex; justify-content:space-between; gap:12px;"><span>Discount</span><strong>− ₹{{ selected_patient.discount|default:0|floatformat:2 }}</strong></div>
-        <div style="display:flex; justify-content:space-between; gap:12px; padding-top:12px; border-top:1px solid var(--line); font-size:17px;"><span>Net amount</span><strong>₹{{ selected_patient_net|floatformat:2 }}</strong></div>
-        <div style="display:flex; justify-content:space-between; gap:12px; color:var(--muted); font-size:13px;"><span>Payment method</span><span>{{ selected_patient.get_payment_type_display|default:"Not recorded" }}</span></div>
-      </div>
+      </dl>
+    </header>
 
-      <!-- Billing record summary -->
-      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
-        <span class="badge" style="background:var(--ink); color:#fff; font-weight:800; padding:8px 14px;">{{ selected_bill_count }} BILL{{ selected_bill_count|pluralize }} ON RECORD</span>
-        <span class="badge" style="background:#dcfce7; color:#166534; font-weight:800; padding:8px 14px;">PAID ₹{{ selected_paid_total|floatformat:2 }}</span>
-        <span class="badge" style="background:#fff0cf; color:#805400; font-weight:800; padding:8px 14px;">PENDING ₹{{ selected_pending_total|floatformat:2 }}</span>
-      </div>
+    {# ══════════════ FILTER STRIP ══════════════ #}
+    <form class="bc-filterbar" method="get" action="{% url 'bill_command_center' %}">
+      {% if selected_patient %}<input type="hidden" name="patient" value="{{ selected_patient.pk }}">{% endif %}
+      {% if query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}
 
-      <!-- Every past payment on record -->
-      <h3 style="font-size:14px; font-weight:800; margin:20px 0 10px;">Payment history — every bill on record</h3>
-      {% if selected_bills %}
-        <div style="display:grid; gap:10px;">
-          {% for bill in selected_bills %}
-            <div style="border:1px solid var(--line); border-radius:14px; padding:13px 15px; background:{% if bill.status == 'paid' %}#f0fdf4{% else %}#fffdf5{% endif %};">
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
-                <span>
-                  <strong>{{ bill.bill_number }}</strong>
-                  <small style="color:var(--muted); margin-left:6px;">{{ bill.get_source_display }}</small>
-                </span>
-                {% if bill.status == 'paid' %}
-                  <span class="badge" style="background:#dcfce7; color:#166534; font-weight:800;">✓ PAID</span>
-                {% else %}
-                  <span class="badge" style="background:#fff0cf; color:#805400; font-weight:800;">PENDING</span>
+      <span class="bc-filter-label">Filter</span>
+
+      <select name="status" aria-label="Bill status">
+        {% for option in status_options %}
+          <option value="{{ option.value }}"{% if filters.status == option.value %} selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
+
+      <select name="source" aria-label="Bill source">
+        {% for option in source_options %}
+          <option value="{{ option.value }}"{% if filters.source == option.value %} selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
+
+      <label class="bc-date-field">From <input type="date" name="date_from" value="{{ filters.date_from }}"></label>
+      <label class="bc-date-field">To <input type="date" name="date_to" value="{{ filters.date_to }}"></label>
+
+      <select name="sort" aria-label="Sort paid history">
+        <option value="newest"{% if filters.sort == "newest" %} selected{% endif %}>Newest first</option>
+        <option value="oldest"{% if filters.sort == "oldest" %} selected{% endif %}>Oldest first</option>
+        <option value="amount_high"{% if filters.sort == "amount_high" %} selected{% endif %}>Amount high → low</option>
+        <option value="amount_low"{% if filters.sort == "amount_low" %} selected{% endif %}>Amount low → high</option>
+      </select>
+
+      <button class="bc-btn ghost" type="submit">Apply</button>
+      <a class="bc-btn ghost" href="{% url 'bill_command_center' %}">Reset</a>
+    </form>
+
+    {# ══════════════ THE COUNTER ══════════════ #}
+    <div class="bc-counter">
+
+      {# ─────────── 1 · QUEUE ─────────── #}
+      <section class="bc-col bc-col-queue" id="pending-payments" aria-label="Patients with pending bills">
+        <div class="bc-col-head">
+          <h2>Queue</h2>
+          <span class="bc-count">{{ pending_groups|length }} patient{{ pending_groups|length|pluralize }}</span>
+        </div>
+
+        {% if pending_groups %}
+          <div class="bc-queue">
+            {% for group in pending_groups %}
+              <details class="bill-pending-group">
+                <summary{% if active.group and active.group.patient.pk == group.patient.pk %} data-active="true"{% endif %}>
+                  <a class="bc-q-name"
+                     href="{% url 'bill_command_center' %}?patient={{ group.patient.pk }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+                     {% if active.group and active.group.patient.pk == group.patient.pk %}aria-current="true"{% endif %}
+                     aria-label="Load {{ group.patient.full_name }} into the counter">
+                    {{ group.patient.full_name }}
+                  </a>
+                  <span class="bc-q-total bc-num">₹{{ group.total|floatformat:2 }}</span>
+                  <span class="bc-q-meta">
+                    <span class="bc-q-uhid">#{{ group.patient.uhid|default:group.patient.pk }}</span>
+                    {% if group.doctor %}<span>{{ group.doctor.get_full_name|default:group.doctor.username }}</span>{% endif %}
+                    <span>{{ group.bills|length }} bill{{ group.bills|length|pluralize }}</span>
+                    {% if group.waiting_days %}<span class="bc-wait">{{ group.waiting_days }}d</span>{% endif %}
+                    {% if group.has_unpriced %}<span class="bc-flag">price pending</span>{% endif %}
+                  </span>
+                  <span class="bc-q-caret" aria-hidden="true">⌄</span>
+                </summary>
+
+                <div class="bc-q-body">
+                  {% for bill in group.bills %}
+                    <div class="bc-q-bill-block">
+                      <a class="bc-q-bill"
+                         href="{% url 'bill_command_center' %}?patient={{ group.patient.pk }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}">
+                        <span class="bc-q-bill-name">{{ bill.description }}</span>
+                        <span class="bc-q-bill-src">{{ bill.get_source_display }} · {{ bill.bill_number }}</span>
+                        <span class="bc-num">₹{{ bill.amount_due|floatformat:2 }}</span>
+                      </a>
+                      {% if bill.command_lines|length > 1 or bill.source == "pharmacy" or bill.source == "service" %}
+                        <ul class="bc-q-lines">
+                          {% for line in bill.command_lines %}
+                            <li>
+                              <span>{{ line.name }}</span>
+                              <span class="bc-q-lines-qty">{{ line.qty }} × ₹{{ line.rate|floatformat:2 }}</span>
+                              <span class="bc-num">₹{{ line.gross|floatformat:2 }}</span>
+                            </li>
+                          {% endfor %}
+                        </ul>
+                      {% endif %}
+                    </div>
+                  {% endfor %}
+                  {% for rx in group.unpriced_prescriptions %}
+                    <div class="bc-q-bill is-unpriced">
+                      <span class="bc-q-bill-name">{{ rx.medicine_name }}</span>
+                      <span class="bc-q-bill-src">Awaiting pharmacy price</span>
+                      <span class="bc-flag">—</span>
+                    </div>
+                  {% endfor %}
+
+                  {% if group.bills %}
+                    <a class="bc-btn primary bc-q-open"
+                       href="{% url 'bill_command_center' %}?patient={{ group.patient.pk }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}">
+                      Load into counter
+                    </a>
+                  {% endif %}
+                </div>
+              </details>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="bc-empty">
+            <p class="bc-empty-title">No bills in the queue</p>
+            <p>{% if query %}Nothing matches “{{ query }}”.{% else %}Every bill in this filter is settled.{% endif %}</p>
+            {% if query %}<a class="bc-btn ghost" href="{% url 'bill_command_center' %}">Show all</a>{% endif %}
+          </div>
+        {% endif %}
+      </section>
+
+      {# ─────────── 2 · ACTIVE BILL ─────────── #}
+      <section class="bc-col bc-col-bill" aria-label="Active bill">
+        {% if active.group %}
+          <div class="bc-patient-bar">
+            <div class="bc-patient-id">
+              <h2 class="bc-patient-name">{{ active.group.patient.full_name }}</h2>
+              <p class="bc-patient-meta">
+                <span>UHID #{{ active.group.patient.uhid|default:active.group.patient.pk }}</span>
+                {% if active.group.patient.phone %}<span>{{ active.group.patient.phone }}</span>{% endif %}
+                {% if active.group.doctor %}<span>Dr. {{ active.group.doctor.get_full_name|default:active.group.doctor.username }}</span>{% endif %}
+                {% if active.group.visit_token %}<span>{{ active.group.visit_token }}</span>{% endif %}
+                {% if active.group.waiting_days %}<span class="bc-wait">Waiting {{ active.group.waiting_days }} day{{ active.group.waiting_days|pluralize }}</span>{% endif %}
+              </p>
+            </div>
+            <div class="bc-patient-actions">
+              <a class="bc-btn ghost" href="{% url 'patient_detail' active.group.patient.pk %}">Patient record</a>
+              {% if selected_collect_url %}
+                <a class="bc-btn ghost" href="{{ selected_collect_url }}">
+                  {% if selected_collect_kind == "visit" %}Visit bill{% else %}Slip{% endif %} ↗
+                </a>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="bc-charge-wrap">
+            <table class="bc-charge">
+              <caption class="bc-sr">Charges on the active bill</caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="bc-c-num">#</th>
+                  <th scope="col">Bill head</th>
+                  <th scope="col" class="bc-c-qty">Qty</th>
+                  <th scope="col" class="bc-c-money">Rate</th>
+                  <th scope="col" class="bc-c-money">Amount</th>
+                  <th scope="col" class="bc-c-action"><span class="bc-sr">Remove</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for line in active.lines %}
+                  <tr{% if not line.bill %} class="is-unpriced"{% endif %}>
+                    <td class="bc-c-num">{{ forloop.counter }}</td>
+                    <td>
+                      <strong>{{ line.name }}</strong>
+                      <small>{{ line.detail }}</small>
+                    </td>
+                    <td class="bc-c-qty">{{ line.qty }}</td>
+                    <td class="bc-c-money">{% if line.rate is None %}—{% else %}₹{{ line.rate|floatformat:2 }}{% endif %}</td>
+                    <td class="bc-c-money">{% if line.gross is None %}<span class="bc-flag">pending</span>{% else %}₹{{ line.gross|floatformat:2 }}{% endif %}</td>
+                    <td class="bc-c-action">
+                      {% if line.deletable %}
+                        <form method="post" action="{% url 'bill_command_remove_line' %}" class="bc-remove-form"
+                              data-confirm="Remove {{ line.name }}{% if line.gross is not None %} (₹{{ line.gross|floatformat:2 }}){% endif %} for {{ active.group.patient.full_name }}?">
+                          {% csrf_token %}
+                          <input type="hidden" name="kind" value="{{ line.kind }}">
+                          <input type="hidden" name="line_id" value="{{ line.pk }}">
+                          <input type="hidden" name="patient" value="{{ active.group.patient.pk }}">
+                          <button type="submit" class="bc-remove-btn" aria-label="Remove {{ line.name }}" title="Remove {{ line.name }}">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+                          </button>
+                        </form>
+                      {% elif line.block_reason %}
+                        <span class="bc-remove-blocked" title="{{ line.block_reason }}" aria-label="{{ line.block_reason }}">—</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% empty %}
+                  <tr><td colspan="6" class="bc-charge-empty">No priced charges on this bill.</td></tr>
+                {% endfor %}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="5" class="bc-tf-label">Subtotal</td>
+                  <td class="bc-c-money">₹{{ active.subtotal|floatformat:2 }}</td>
+                </tr>
+                {% if active.discount %}
+                  <tr>
+                    <td colspan="5" class="bc-tf-label">Discount</td>
+                    <td class="bc-c-money">− ₹{{ active.discount|floatformat:2 }}</td>
+                  </tr>
                 {% endif %}
-              </div>
-              <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-end; flex-wrap:wrap; margin-top:8px;">
-                <small style="color:var(--muted); line-height:1.65; display:grid;">
-                  <span><strong style="color:var(--ink);">{{ bill.description }}</strong></span>
-                  <span>Created {{ bill.created_at|date:"d M Y, h:i A" }} · by {% if bill.created_by %}{{ bill.created_by.get_full_name|default:bill.created_by.username }}{% else %}Registration Desk{% endif %}</span>
-                  {% if bill.paid_at %}<span>Paid on {{ bill.paid_at|date:"d M Y, h:i A" }}</span>{% endif %}
-                </small>
-                <span style="text-align:right; white-space:nowrap;">
-                  <small style="color:var(--muted); display:block;">₹{{ bill.amount|floatformat:2 }}{% if bill.discount %} → − ₹{{ bill.discount|floatformat:2 }}{% endif %}</small>
-                  <strong style="font-size:16px;">₹{{ bill.amount_due|floatformat:2 }}</strong>
-                </span>
-                <a href="{% url 'patient_bill_slip' bill.pk %}" class="btn btn-outline" style="font-size:12px; padding:7px 12px; white-space:nowrap;">🖨 Print slip</a>
-              </div>
-            </div>
-          {% endfor %}
-        </div>
-      {% else %}
-        <p style="color:var(--muted); margin:0;">No bills recorded for this patient yet.</p>
-      {% endif %}
+                <tr class="bc-tf-grand">
+                  <td colspan="5" class="bc-tf-label">Bill total</td>
+                  <td class="bc-c-money">₹{{ active.total|floatformat:2 }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
 
-      <div role="note" style="margin-top:18px; padding:13px 15px; border-radius:12px; background:var(--lav-soft); color:var(--muted); font-size:12px; line-height:1.55;">
-        The patient-level registration and consultation amounts above come from the registration record. Every individual bill and its payment status is listed in the payment history.
-      </div>
-    </section>
-  {% endif %}
-</div>
-
-<section class="card" id="pending-payments" style="border-radius:22px; padding:24px; min-width:0;">
-  <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px;">
-    <div>
-      <h2 style="font-size:18px; margin:0 0 5px;">Pending Payments</h2>
-      <p style="font-size:13px; color:var(--muted); margin:0;">Known charges and prescriptions awaiting pharmacy pricing</p>
-    </div>
-    <span class="badge" style="background:#fff0cf; color:#805400; font-weight:800;">{{ pending_groups|length }} PATIENT{{ pending_groups|length|pluralize }} · {{ pending_bills|length }} BILL{{ pending_bills|length|pluralize }}</span>
-  </div>
-  {% if pending_groups %}
-    <div class="bill-pending-groups">
-      {% for group in pending_groups %}
-      <details class="bill-pending-group">
-        <summary>
-          <span><strong>{{ group.patient.full_name }}</strong><small>UHID #{{ group.patient.uhid|default:group.patient.pk }} · {{ group.bills|length }} priced bill{{ group.bills|length|pluralize }}{% if group.unpriced_prescriptions %} · {{ group.unpriced_prescriptions|length }} awaiting price{% endif %}</small></span>
-          <strong class="bill-group-total">₹{{ group.total|floatformat:2 }}<small>priced total</small></strong>
-          <span class="bill-group-expand">Details <span aria-hidden="true">⌄</span></span>
-        </summary>
-        <div class="bill-group-items">
-          {% for bill in group.bills %}
-          <div class="bill-group-item">
-            <div class="bill-group-item-head">
-              <span><strong>{{ bill.description }}</strong><small>{{ bill.get_source_display }} · {{ bill.bill_number }}</small></span>
-              <strong>₹{{ bill.amount_due|floatformat:2 }}</strong>
-            </div>
-            {% if bill.command_details %}
-            <ul class="bill-group-details">
-              {% for item in bill.command_details %}
-              <li><span>{{ item.name }} <small>{{ item.detail }}</small></span><span>₹{{ item.amount|floatformat:2 }}</span></li>
+          <div class="bc-bill-foot">
+            <span class="bc-foot-note">
+              {{ active.bill_count }} bill{{ active.bill_count|pluralize }} on this visit
+              {% if active.unpriced_count %} · {{ active.unpriced_count }} line{{ active.unpriced_count|pluralize }} awaiting pharmacy price{% endif %}
+            </span>
+            {% if active.visit_slip_url %}
+              <a class="bc-btn ghost bc-slip-link" href="{{ active.visit_slip_url }}">Consolidated slip ↗</a>
+            {% elif active.slip_bills %}
+              {% for bill in active.slip_bills %}
+                <a class="bc-btn ghost bc-slip-link" href="{% url 'patient_bill_slip' bill.pk %}">Slip {{ bill.bill_number }}</a>
               {% endfor %}
-            </ul>
             {% endif %}
-            {% if bill.discount %}<p class="bill-group-adjustment">Normal ₹{{ bill.amount|floatformat:2 }} · discount ₹{{ bill.discount|floatformat:2 }}</p>{% endif %}
-            <a class="btn btn-outline bill-group-slip" href="{% url 'patient_bill_slip' bill.pk %}">Payment slip →</a>
+            {% if active.has_removable %}
+              <form method="post" action="{% url 'bill_command_clear' %}" class="bc-remove-form"
+                    data-confirm="Clear all removable charges for {{ active.group.patient.full_name }} (bill total ₹{{ active.total|floatformat:2 }})? Charges that cannot be removed (started services, handed-over medicines) will be kept.">
+                {% csrf_token %}
+                <input type="hidden" name="patient" value="{{ active.group.patient.pk }}">
+                <button type="submit" class="bc-btn danger bc-clear-btn">Clear all charges</button>
+              </form>
+            {% endif %}
           </div>
-          {% endfor %}
-          {% if group.unpriced_prescriptions %}
-          <div class="bill-group-item">
-            <strong>Prescription awaiting pharmacy pricing</strong>
-            <ul class="bill-group-details">
-              {% for rx in group.unpriced_prescriptions %}
-              <li><span>{{ rx.medicine_name }}{% if rx.prescribed_quantity %} <small>{{ rx.prescribed_quantity }} units</small>{% endif %}</span><span>Price pending</span></li>
+        {% else %}
+          <div class="bc-blank">
+            <p class="bc-blank-title">Counter idle</p>
+            <p>Pick a patient from the queue, or search above. Selecting a patient loads their charges here.</p>
+          </div>
+        {% endif %}
+      </section>
+
+      {# ─────────── 3 · TENDER ─────────── #}
+      <section class="bc-col bc-col-pay" aria-label="Take payment">
+        <div class="bc-col-head">
+          <h2>Payment</h2>
+          <span class="bc-count">{% if active.group %}{{ active.bill_count }} bill{{ active.bill_count|pluralize }}{% else %}—{% endif %}</span>
+        </div>
+
+        {% if active.group %}
+          <div class="bc-due-box">
+            <span>Amount due</span>
+            <strong class="bc-num">₹{{ active.total|floatformat:2 }}</strong>
+          </div>
+
+          <form class="bc-tender" method="post" action="{% url 'bill_command_collect' %}">
+            {% csrf_token %}
+            <input type="hidden" name="patient" value="{{ active.group.patient.pk }}">
+
+            <fieldset class="bc-tender-set">
+              <legend>Tender</legend>
+              <div class="bc-tender-grid">
+                {% for value, label in payment_methods %}
+                  <label class="bc-tender-opt">
+                    <input type="radio" name="payment_method" value="{{ value }}"{% if value == "cash" %} checked{% endif %}>
+                    <span>
+                      <strong>{{ label }}</strong>
+                      <small>{% if value == "cash" %}Counter cash{% elif value == "card" %}Terminal{% elif value == "upi" %}Digital{% elif value == "credit" %}Pay later{% else %}Other{% endif %}</small>
+                    </span>
+                  </label>
+                {% endfor %}
+              </div>
+            </fieldset>
+
+            <label class="bc-ref-label" for="bc-ref">Reference <span>optional</span></label>
+            <input id="bc-ref" class="bc-ref" type="text" name="payment_reference" maxlength="100"
+                   autocomplete="off" placeholder="Receipt or transaction reference">
+
+            <dl class="bc-receipt">
+              <div><dt>Subtotal</dt><dd class="bc-num">₹{{ active.subtotal|floatformat:2 }}</dd></div>
+              {% if active.discount %}<div><dt>Discount</dt><dd class="bc-num">− ₹{{ active.discount|floatformat:2 }}</dd></div>{% endif %}
+              <div class="grand"><dt>Collect now</dt><dd class="bc-num">₹{{ active.total|floatformat:2 }}</dd></div>
+            </dl>
+
+            <button class="bc-collect" type="submit">
+              Collect ₹{{ active.total|floatformat:2 }} &amp; print receipt
+            </button>
+            <p class="bc-tender-note">
+              Collects every pending bill for this patient in one transaction.
+              {% if active.unpriced_count %}Awaiting-price lines are skipped until the pharmacy prices them.{% endif %}
+            </p>
+          </form>
+        {% else %}
+          <div class="bc-empty">
+            <p class="bc-empty-title">Nothing to collect</p>
+            <p>Select a patient with pending bills to open the tender panel.</p>
+          </div>
+        {% endif %}
+
+        <div class="bc-mix">
+          <h3>Today by method</h3>
+          {% if payment_mix %}
+            <ul>
+              {% for entry in payment_mix %}
+                <li>
+                  <span>{{ entry.label }}</span>
+                  <span class="bc-count">{{ entry.count }}</span>
+                  <span class="bc-num">₹{{ entry.total|floatformat:2 }}</span>
+                </li>
               {% endfor %}
             </ul>
-          </div>
+          {% else %}
+            <p class="bc-mix-empty">No payments collected yet today.</p>
           {% endif %}
         </div>
-      </details>
-      {% endfor %}
+      </section>
     </div>
-  {% else %}
-    <p style="color:var(--muted); margin:0;">No pending payments{% if query %} match this search{% endif %}.</p>
-  {% endif %}
-</section>
 
-<section class="card" id="past-payments" style="border-radius:22px; padding:24px; min-width:0;">
-  <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px;">
-    <div>
-      <h2 style="font-size:18px; margin:0 0 5px;">Past Payments</h2>
-      <p style="font-size:13px; color:var(--muted); margin:0;">Previously recorded payments</p>
-    </div>
-    <span class="badge" style="background:#dcfce7; color:#166534; font-weight:800;">{{ paid_bills|length }} PAID</span>
+    {# ══════════════ LEDGER ══════════════ #}
+    {% if filters.status != "pending" %}
+      <section class="bc-ledger" id="past-payments" aria-label="Paid receipts">
+        <div class="bc-ledger-head">
+          <div>
+            <h2>Paid receipts</h2>
+            <p>Every settled bill in the current filter · {{ paid_page.paginator.count }} total</p>
+          </div>
+          <nav class="bc-pager" aria-label="Paid receipts pages">
+            {% if paid_page.has_previous %}
+              <a class="bc-pager-btn" rel="prev"
+                 href="{% url 'bill_command_center' %}?q={{ query|urlencode }}&amp;date_from={{ filters.date_from }}&amp;date_to={{ filters.date_to }}&amp;status={{ filters.status }}&amp;source={{ filters.source }}&amp;sort={{ filters.sort }}&amp;page={{ paid_page.previous_page_number }}{% if selected_patient %}&amp;patient={{ selected_patient.pk }}{% endif %}">← Prev</a>
+            {% else %}
+              <span class="bc-pager-btn" aria-disabled="true">← Prev</span>
+            {% endif %}
+            <span class="bc-pager-btn bc-pager-count">Page {{ paid_page.number }} / {{ paid_page.paginator.num_pages }}</span>
+            {% if paid_page.has_next %}
+              <a class="bc-pager-btn" rel="next"
+                 href="{% url 'bill_command_center' %}?q={{ query|urlencode }}&amp;date_from={{ filters.date_from }}&amp;date_to={{ filters.date_to }}&amp;status={{ filters.status }}&amp;source={{ filters.source }}&amp;sort={{ filters.sort }}&amp;page={{ paid_page.next_page_number }}{% if selected_patient %}&amp;patient={{ selected_patient.pk }}{% endif %}">Next →</a>
+            {% else %}
+              <span class="bc-pager-btn" aria-disabled="true">Next →</span>
+            {% endif %}
+          </nav>
+        </div>
+
+        {% if paid_bills %}
+          <div class="bc-table-wrap">
+            <table class="bc-table">
+              <thead>
+                <tr>
+                  <th scope="col">Bill</th>
+                  <th scope="col">Patient</th>
+                  <th scope="col">UHID</th>
+                  <th scope="col">For</th>
+                  <th scope="col">Paid</th>
+                  <th scope="col">Method</th>
+                  <th scope="col" class="bc-c-money">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for bill in paid_bills %}
+                  <tr>
+                    <td data-label="Bill"><a href="{% url 'patient_bill_slip' bill.pk %}">{{ bill.bill_number }}</a></td>
+                    <td data-label="Patient">{{ bill.patient.full_name }}</td>
+                    <td class="bc-uhid" data-label="UHID">#{{ bill.patient.uhid|default:bill.patient.pk }}</td>
+                    <td data-label="For">{{ bill.description }}</td>
+                    <td data-label="Paid">{% if bill.paid_at %}{{ bill.paid_at|date:"d M Y" }}{% else %}{{ bill.created_at|date:"d M Y" }}{% endif %}</td>
+                    <td data-label="Method">{{ bill.get_payment_method_display|default:"—" }}</td>
+                    <td class="bc-c-money" data-label="Amount">
+                      <a href="{% url 'patient_bill_slip' bill.pk %}">₹{{ bill.amount_due|floatformat:2 }}</a>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="bc-empty">
+            <p class="bc-empty-title">No paid receipts</p>
+            <p>{% if query %}Nothing matches “{{ query }}” in this filter.{% else %}No bill has been settled in this filter yet.{% endif %}</p>
+          </div>
+        {% endif %}
+      </section>
+    {% endif %}
+
+    {% if query and patients %}
+      <section class="bc-matches" aria-label="Patient matches">
+        <h2>Patient matches for “{{ query }}”</h2>
+        <ul>
+          {% for patient in patients %}
+            <li>
+              <a href="{% url 'bill_command_center' %}?q={{ query|urlencode }}&amp;patient={{ patient.pk }}">
+                <strong>{{ patient.full_name }}</strong>
+                <small>UHID #{{ patient.uhid|default:patient.pk }}{% if patient.phone %} · {{ patient.phone }}{% endif %}</small>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% elif query %}
+      <p class="bc-no-match">No patient matches “{{ query }}”.</p>
+    {% endif %}
+
+    <p class="bc-print-only">
+      Bill Counter · {% now "d M Y" %} · Open dues ₹{{ kpi.pending_total|floatformat:2 }} across {{ kpi.pending_patients }} patient{{ kpi.pending_patients|pluralize }}
+    </p>
   </div>
-  {% if paid_bills %}
-    <div style="display:grid; gap:10px;">
-      {% for bill in paid_bills %}
-        <a href="{% url 'patient_bill_slip' bill.pk %}" style="display:grid; grid-template-columns:minmax(120px,1fr) minmax(120px,1fr) auto auto; align-items:center; gap:12px; padding:13px 14px; border:1px solid #bbf7d0; background:#f0fdf4; border-radius:14px; color:var(--ink); text-decoration:none;">
-          <span><strong>{{ bill.patient.full_name }}</strong><small style="display:block; color:var(--muted); margin-top:4px;">UHID #{{ bill.patient.uhid|default:bill.patient.pk }}</small></span>
-          <span><small style="display:block; color:var(--muted);">Paid for</small><strong>{{ bill.description }}</strong><small style="display:block; color:var(--muted); margin-top:4px;">₹{{ bill.amount_due|floatformat:2 }} · {% if bill.paid_at %}{{ bill.paid_at|date:"d M Y" }}{% else %}{{ bill.created_at|date:"d M Y" }}{% endif %}</small></span>
-          <span style="display:flex; align-items:center; gap:7px; color:#15803d; font-weight:800; white-space:nowrap;"><span aria-hidden="true" style="display:grid; place-items:center; width:22px; height:22px; border-radius:50%; background:#16a34a; color:white; font-size:14px;">✓</span>Paid</span>
-        </a>
-      {% endfor %}
-    </div>
-  {% else %}
-    <p style="color:var(--muted); margin:0;">No paid items{% if query %} match this search{% endif %} yet.</p>
-  {% endif %}
-</section>
 </div>
-<style>
-  .bill-pending-groups { display:grid; gap:10px; }
-  .bill-pending-group { border:1px solid var(--line); border-radius:14px; overflow:hidden; background:#fff; }
-  .bill-pending-group summary { display:flex; align-items:center; gap:14px; padding:14px 16px; cursor:pointer; list-style:none; }
-  .bill-pending-group summary::-webkit-details-marker { display:none; }
-  .bill-pending-group summary > span:first-child { flex:1; min-width:0; }
-  .bill-pending-group summary small, .bill-group-item-head small { display:block; margin-top:4px; color:var(--muted); font-size:12px; }
-  .bill-group-total { white-space:nowrap; font-size:17px; }
-  .bill-group-expand { color:#6352b5; font-size:12px; font-weight:800; white-space:nowrap; }
-  .bill-pending-group[open] { border-color:#c4b5fd; }
-  .bill-group-items { display:grid; gap:9px; padding:12px 16px 16px; border-top:1px solid var(--line); background:#faf9ff; }
-  .bill-group-item { padding:12px; border:1px solid var(--line); border-radius:11px; background:#fff; }
-  .bill-group-item-head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
-  .bill-group-item-head > strong { white-space:nowrap; }
-  .bill-group-details { display:grid; gap:5px; margin:10px 0 0; padding:8px 0 0 18px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
-  .bill-group-details li { display:flex; justify-content:space-between; gap:12px; }
-  .bill-group-details li small { color:var(--muted); }
-  .bill-group-adjustment { margin:9px 0 0; color:var(--muted); font-size:12px; }
-  .bill-group-slip { display:inline-block; margin-top:10px; font-size:12px; padding:7px 11px; }
-  @media (max-width: 760px) {
-    .billing-layout { grid-template-columns:1fr !important; }
-    .bill-pending-group summary { flex-wrap:wrap; }
-    .bill-group-total { margin-left:auto; }
-  }
-</style>
+{% endblock %}
+
+{% block tail_scripts %}
+<script>
+  (function () {
+    document.querySelectorAll("form[data-confirm]").forEach(function (form) {
+      form.addEventListener("submit", function (event) {
+        if (!window.confirm(form.getAttribute("data-confirm"))) event.preventDefault();
+      });
+    });
+  })();
+</script>
+<script>
+  (function () {
+    var toggle = document.getElementById("bcRailToggle");
+    var body = document.body;
+    if (!toggle) return;
+
+    // Collapsed to icons, links lose their visible text. Native titles are the
+    // only discoverable label that survives .side-nav's overflow clipping, so
+    // seed them from the labels already in the markup.
+    var sidebar = document.getElementById("appSidebar");
+    if (sidebar) {
+      sidebar.querySelectorAll(".nav-item, .rd-emergency-card").forEach(function (link) {
+        if (link.title) return;
+        var label = link.querySelector(".nav-label, .rd-intake-label");
+        var text = (label ? label.textContent : link.textContent) || "";
+        text = text.replace(/\s+/g, " ").trim();
+        if (text) link.title = text;
+      });
+    }
+
+    function sync() {
+      var collapsed = body.classList.contains("bc-focus");
+      toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      toggle.setAttribute("aria-label", collapsed ? "Expand navigation" : "Collapse navigation");
+      toggle.setAttribute("title", collapsed ? "Expand navigation" : "Collapse navigation");
+    }
+
+    sync();
+
+    toggle.addEventListener("click", function () {
+      var collapsed = body.classList.toggle("bc-focus");
+      // Remember the operator's choice for this tab only: collapsing is the
+      // default on arrival, expanding sticks while they keep working.
+      try {
+        sessionStorage.setItem("hms.bc.sidebar", collapsed ? "collapsed" : "expanded");
+      } catch (e) {}
+      sync();
+    });
+  })();
+</script>
 {% endblock %}

@@ -50,7 +50,7 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
         <span>Edit Full Details</span>
       </a>
-      {% if can_view_appointments %}<a class="btn" href="{% url 'appointment_create' %}?patient={{ patient.pk }}" style="background:var(--lime); color:var(--ink); font-weight:750; border-radius:12px; padding:10px 18px; font-size:13px;">
+      {% if can_view_appointments %}<a class="btn" href="{% url 'appointment_create' %}?patient={{ patient.pk }}" data-appointment-open style="background:var(--lime); color:var(--ink); font-weight:750; border-radius:12px; padding:10px 18px; font-size:13px;">
         + Book Appointment
       </a>{% endif %}
       <a class="btn" href="{% url 'patient_delete' patient.pk %}" style="background:#fee2e2; color:#b91c1c; font-weight:800; border-radius:12px; padding:10px 18px; font-size:13px; display:inline-flex; align-items:center; gap:8px;" title="Delete patient record (requires your login password)">
@@ -258,7 +258,7 @@
           <h2 style="font-size:18px; font-weight:800; margin:0 0 4px 0;">Visit & Consultation History</h2>
           <p style="font-size:12px; color:var(--muted); margin:0;">Past & scheduled appointments</p>
         </div>
-        <a class="btn btn-outline" href="{% url 'appointment_create' %}?patient={{ patient.pk }}" style="font-size:12px; padding:6px 12px; border-radius:10px;">
+        <a class="btn btn-outline" href="{% url 'appointment_create' %}?patient={{ patient.pk }}" data-appointment-open style="font-size:12px; padding:6px 12px; border-radius:10px;">
           + New Visit
         </a>
       </div>
@@ -274,7 +274,7 @@
               <td class="cell-strong">{{ appointment.date|date:"M j, Y" }}</td>
               <td class="muted">{{ appointment.start_time|time:"H:i" }}</td>
               <td>
-                <div style="font-weight:600;">{% if appointment.doctor %}{{ appointment.doctor }}{% else %}Unassigned{% endif %}</div>
+                <div style="font-weight:600;">{% if appointment.doctor %}Dr. {{ appointment.doctor.get_full_name|default:appointment.doctor.username }}{% else %}Unassigned{% endif %}</div>
                 {% if appointment.reason %}
                   <small style="color:var(--muted);">{{ appointment.reason }}</small>
                 {% endif %}
@@ -289,7 +289,7 @@
       {% else %}
         <div style="text-align:center; padding:36px 16px; background:var(--lav-soft); border-radius:16px;">
           <p style="color:var(--muted); font-size:14px; margin-bottom:14px;">No doctor consultation visits recorded yet for this patient.</p>
-          <a href="{% url 'appointment_create' %}?patient={{ patient.pk }}" class="btn" style="background:var(--lime); color:var(--ink); font-weight:750; font-size:13px; padding:8px 18px; border-radius:12px; text-decoration:none;">
+          <a href="{% url 'appointment_create' %}?patient={{ patient.pk }}" data-appointment-open class="btn" style="background:var(--lime); color:var(--ink); font-weight:750; font-size:13px; padding:8px 18px; border-radius:12px; text-decoration:none;">
             + Book First Appointment →
           </a>
         </div>
@@ -339,4 +339,5 @@
   </div>{% endif %}
 
 </div>
+{% include "appointments/_appointment_dialog.html" %}
 {% endblock %}

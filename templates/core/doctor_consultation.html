@@ -806,6 +806,7 @@
   </section>
   {% endif %}
 
+  {% if admission %}<section class="np-card" style="margin-bottom:16px;padding:18px"><strong>{{ admission.number }} · {{ admission.current_bed }}</strong> <a href="{% url 'inpatient_detail' admission.pk %}?tab=orders">Return to inpatient record →</a></section>{% elif selected_patient and consultation.pk %}<p><a href="{% url 'inpatient_new' %}?consultation={{ consultation.pk }}">Request inpatient admission →</a></p>{% endif %}
   <div class="np-work dc-work">
     <div class="dc-main">
 
@@ -813,6 +814,7 @@
       <section class="np-card dc-form-card">
         <form id="consultationForm" autocomplete="off"
               data-patient-id="{{ selected_patient.pk }}"
+              data-admission-id="{{ admission.pk|default:'' }}"
               data-charge-mode="{{ consultation.charge_mode }}"
               data-custom-charge-percent="{{ consultation.custom_charge_percent }}"
               data-consultation-id="{{ consultation.pk|default_if_none:'' }}"

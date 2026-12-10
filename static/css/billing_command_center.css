@@ -1,0 +1,1372 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Bill Counter — dense three-column cashier workspace
+   Scoped to .bc-page (plus the frozen .bill-pending-group hooks).
+   Loaded after style.css + mindbloom.css.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.bc-page {
+  --bc-lav: var(--mb-purple-hero);
+  --bc-lav-deep: #594791;
+  --bc-lav-soft: #f0ebfb;
+  --bc-lime: var(--mb-lime);
+  --bc-lime-hover: var(--mb-lime-hover);
+  --bc-ink: var(--mb-text-dark);
+  --bc-ink-2: #383344;
+  --bc-muted: #625b71;
+  --bc-line: #e5def0;
+  --bc-line-2: #efebf6;
+  --bc-canvas: var(--mb-bg);
+  --bc-paper: #ffffff;
+  --bc-good: #246348;
+  --bc-warn: #805019;
+  --bc-r: 20px;
+  --bc-r-sm: 11px;
+  --bc-panel-heading: linear-gradient(115deg, #f1ebfb, #fcfbfe 82%);
+  --bc-panel-shadow: 0 6px 20px #44306b0b;
+
+  color: var(--bc-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.bc-sr {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.bc-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* ── Counter header ─────────────────────────────────────────────────────── */
+.bc-top {
+  display: grid;
+  grid-template-columns: auto minmax(240px, 1fr) auto;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 12px 14px;
+  border: 1px solid #ded2f0;
+  border-radius: var(--bc-r);
+  background: linear-gradient(115deg, #e9defa, #f6f1fc 55%, #f1ebfa);
+  box-shadow: inset 0 1px #ffffffa6, var(--bc-panel-shadow);
+}
+
+.bc-title-group { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
+.bc-title-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin: 2px 0 0;
+}
+.bc-title-links .bc-filter-link { padding: 0; font-size: 10.5px; }
+.bc-eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bc-lav-deep);
+}
+.bc-title {
+  margin: 0;
+  color: #302245;
+  font-family: Manrope, Inter, sans-serif;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  line-height: 1.15;
+}
+
+.bc-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 4px 4px 12px;
+  background: #ffffffc9;
+  border: 1px solid #d7caea;
+  border-radius: 999px;
+  box-shadow: inset 0 1px #fff;
+}
+.bc-search:focus-within { border-color: var(--bc-lav-deep); }
+.bc-search input[type="search"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--bc-ink);
+  outline: none;
+}
+.bc-search input[type="search"]::placeholder { color: var(--bc-muted); }
+
+.bc-daybar {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  gap: 5px;
+  margin: 0;
+}
+.bc-daybar > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 6px 10px;
+  border: 1px solid #ffffffbe;
+  border-radius: var(--bc-r-sm);
+  background: #ffffffb8;
+  box-shadow: 0 2px 5px #44306b08;
+}
+.bc-daybar > .bc-day-collected { background: #e6f2ea; }
+.bc-daybar > .bc-day-dues { background: #fdf0de; }
+.bc-daybar > .bc-day-bills { background: #ece5f8; }
+.bc-daybar dt {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--bc-muted);
+}
+.bc-daybar dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  overflow-wrap: anywhere;
+}
+.bc-daybar dd.good { color: var(--bc-good); }
+.bc-daybar dd.warn { color: var(--bc-warn); }
+.bc-daybar dd.bc-date { font-size: 11.5px; font-weight: 700; color: var(--bc-ink-2); }
+
+/* ── Buttons ────────────────────────────────────────────────────────────── */
+.bc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--bc-paper);
+  color: var(--bc-ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 750;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+.bc-btn:hover { text-decoration: none; }
+.bc-btn.primary {
+  background: #ece3fa;
+  border-color: #dfd2f1;
+  color: #4d3679;
+  font-weight: 800;
+}
+.bc-btn.primary:hover { background: #e2d5f5; border-color: #cdbbe7; }
+.bc-btn.ghost { background: #ffffffbd; border-color: var(--bc-line); color: var(--bc-ink-2); }
+.bc-btn.ghost:hover { background: var(--bc-lav-soft); border-color: rgba(155, 135, 248, 0.45); }
+.bc-btn.danger { background: #fff5f5; border-color: #f3d2d2; color: #b42318; }
+.bc-btn.danger:hover { background: #fee9e7; border-color: #eeb3ad; text-decoration: none; }
+
+/* ── Filter strip ───────────────────────────────────────────────────────── */
+.bc-filterbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 7px 8px;
+  background: #ffffffc9;
+  border: 1px solid var(--bc-line);
+  border-radius: 15px;
+}
+.bc-filter-label {
+  padding: 0 4px 0 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bc-muted);
+}
+.bc-filterbar select,
+.bc-filterbar input[type="date"] {
+  width: auto;
+  max-width: 200px;
+  height: 28px;
+  padding: 0 22px 0 10px;
+  border: 1px solid var(--bc-line);
+  border-radius: 999px;
+  background-color: #f6f3fa;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--bc-ink-2);
+  appearance: none;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.bc-filterbar select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2374747f' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+}
+.bc-filterbar input[type="date"] { padding-right: 8px; }
+.bc-filterbar select:focus,
+.bc-filterbar input:focus {
+  outline: 2px solid var(--bc-lav-deep);
+  outline-offset: 1px;
+  background-color: var(--bc-paper);
+}
+.bc-date-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--bc-muted);
+}
+.bc-filter-link {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--bc-lav-deep);
+  text-decoration: none;
+  white-space: nowrap;
+  padding: 0 4px;
+}
+.bc-filter-link:hover { text-decoration: underline; }
+
+/* ══════════════ THE COUNTER GRID ══════════════ */
+.bc-counter {
+  display: grid;
+  grid-template-columns: 296px minmax(0, 1fr) 322px;
+  gap: 10px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.bc-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bc-paper);
+  border: 1px solid var(--bc-line);
+  border-radius: var(--bc-r);
+  box-shadow: var(--bc-panel-shadow);
+  overflow: hidden;
+  max-height: calc(100dvh - 168px);
+}
+
+.bc-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: none;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--bc-line);
+  background: var(--bc-panel-heading);
+}
+.bc-col-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--bc-ink);
+}
+.bc-count {
+  font-size: 10.5px;
+  font-weight: 750;
+  color: var(--bc-muted);
+  white-space: nowrap;
+}
+.bc-col-head .bc-count {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #ece4f7;
+  color: var(--bc-lav-deep);
+}
+
+/* ── Queue column ───────────────────────────────────────────────────────── */
+.bc-queue {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.bc-page .bill-pending-group { border-bottom: 1px solid var(--bc-line-2); }
+.bc-page .bill-pending-group:last-child { border-bottom: 0; }
+
+.bc-page .bill-pending-group > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 8px 11px;
+  cursor: pointer;
+  list-style: none;
+}
+.bc-page .bill-pending-group > summary::-webkit-details-marker { display: none; }
+.bc-page .bill-pending-group > summary:hover { background: #f8f4fc; }
+.bc-page .bill-pending-group[open] > summary { background: #f7f2fc; }
+.bc-page .bill-pending-group > summary[data-active] {
+  background: linear-gradient(110deg, #ebe1f8, #f6f2fc 88%);
+  box-shadow: inset 3px 0 0 var(--bc-lav);
+}
+
+.bc-q-name {
+  grid-column: 1;
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--bc-ink);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bc-q-name:hover { text-decoration: underline; }
+.bc-q-name[aria-current="true"] { color: var(--bc-lav-deep); }
+
+.bc-q-total {
+  grid-column: 2;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--bc-ink);
+  white-space: nowrap;
+}
+.bc-q-caret {
+  grid-column: 3;
+  grid-row: 1;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+  background: #f3edf9;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--bc-lav-deep);
+}
+.bc-page .bill-pending-group[open] .bc-q-caret { transform: rotate(180deg); }
+
+.bc-q-meta {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 10px;
+  font-size: 10.5px;
+  color: var(--bc-muted);
+}
+.bc-q-uhid { font-weight: 750; color: #5a5a68; letter-spacing: 0.01em; }
+.bc-wait { color: var(--bc-warn); font-weight: 750; }
+.bc-flag {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #fdf1e3;
+  color: #9a3412;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  line-height: 1.6;
+}
+
+.bc-q-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 6px 8px;
+}
+.bc-q-bill {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 8px;
+  padding: 5px 6px;
+  border-radius: 7px;
+  color: var(--bc-ink);
+  text-decoration: none;
+}
+a.bc-q-bill:hover { background: #fff; box-shadow: 0 0 0 1px var(--bc-line); text-decoration: none; }
+.bc-q-bill-name {
+  font-size: 11.5px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bc-q-bill-src {
+  grid-column: 1;
+  font-size: 10px;
+  color: var(--bc-muted);
+}
+.bc-q-bill > .bc-num {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-size: 11.5px;
+  font-weight: 750;
+}
+.bc-q-bill.is-unpriced .bc-q-bill-name { color: var(--bc-muted); }
+.bc-q-open { margin: 4px 6px 0; }
+
+.bc-q-lines {
+  margin: 0 6px 4px;
+  padding: 0 0 0 8px;
+  list-style: none;
+  border-left: 1px solid var(--bc-line);
+}
+.bc-q-lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0 7px;
+  padding: 1px 0;
+  font-size: 10.5px;
+  color: var(--bc-muted);
+}
+.bc-q-lines li > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bc-q-lines-qty { white-space: nowrap; }
+.bc-q-lines .bc-num { color: var(--bc-ink-2); font-weight: 700; }
+
+/* ── Active bill column ─────────────────────────────────────────────────── */
+.bc-patient-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 18px;
+  flex: none;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--bc-line);
+  background: var(--bc-panel-heading);
+}
+.bc-patient-name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.35px;
+  line-height: 1.2;
+}
+.bc-patient-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 12px;
+  margin: 2px 0 0;
+  font-size: 10.5px;
+  color: var(--bc-muted);
+}
+.bc-patient-actions { display: flex; gap: 6px; flex: none; justify-content: flex-end; }
+.bc-patient-id { min-width: 0; flex: 1 1 auto; }
+
+.bc-charge-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.bc-charge {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.bc-charge thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 6px 10px;
+  background: #f7f3fb;
+  border-bottom: 1px solid var(--bc-line);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--bc-muted);
+  text-align: left;
+  white-space: nowrap;
+}
+.bc-charge tbody td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--bc-line-2);
+  vertical-align: middle;
+}
+.bc-charge tbody tr:last-child td { border-bottom: 0; }
+.bc-charge tbody tr:hover td { background: #fcfbff; }
+.bc-charge tbody td strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.bc-charge tbody td small {
+  display: block;
+  font-size: 10px;
+  color: var(--bc-muted);
+  line-height: 1.3;
+}
+.bc-charge tbody tr.is-unpriced td { background: #fffdf6; }
+.bc-charge tbody tr.is-unpriced td strong { color: var(--bc-muted); }
+
+.bc-c-num { width: 34px; text-align: right; color: #a4a2b2; font-size: 10.5px; }
+.bc-c-action { width: 40px; text-align: right; }
+.bc-charge thead .bc-c-action { text-align: right; }
+.bc-remove-form { display: inline; margin: 0; }
+.bc-remove-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px solid #f3d2d2;
+  background: #fff5f5;
+  color: #b42318;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.bc-remove-btn:hover { background: #fee4e2; border-color: #eeb3ad; }
+.bc-remove-btn:focus-visible { outline: 2px solid #9b87f8; outline-offset: 1px; }
+.bc-remove-blocked { color: #b6b3c4; font-size: 12px; cursor: help; }
+.bc-clear-btn { padding: 4px 10px; font-size: 10.5px; }
+.bc-c-qty { width: 52px; text-align: right; }
+.bc-c-money { text-align: right; white-space: nowrap; }
+.bc-charge thead .bc-c-money, .bc-charge thead .bc-c-qty, .bc-charge thead .bc-c-num { text-align: right; }
+
+.bc-charge tfoot td {
+  padding: 6px 10px;
+  border-top: 1px solid var(--bc-line);
+  background: #fcfaff;
+  font-size: 11.5px;
+}
+.bc-tf-label { text-align: right; color: var(--bc-muted); font-weight: 650; }
+.bc-charge tfoot .bc-c-money { font-weight: 750; }
+.bc-charge tfoot tr:first-child td { border-top: 2px solid var(--bc-line); }
+.bc-charge tfoot .bc-tf-grand td {
+  background: var(--bc-lav-soft);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--bc-ink);
+}
+.bc-tf-grand .bc-tf-label {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 9.5px;
+  color: var(--bc-lav-deep);
+  font-weight: 800;
+}
+.bc-charge-empty {
+  padding: 26px 12px !important;
+  text-align: center;
+  color: var(--bc-muted);
+}
+
+.bc-bill-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: none;
+  padding: 8px 12px;
+  border-top: 1px solid var(--bc-line);
+  background: #fcfaff;
+}
+.bc-foot-note { flex: 1 1 200px; font-size: 10.5px; color: var(--bc-muted); }
+.bc-slip-link { padding: 4px 10px; font-size: 10.5px; }
+
+/* ── Tender column ──────────────────────────────────────────────────────── */
+.bc-col-pay { overflow-y: auto; scrollbar-width: thin; }
+.bc-col-pay > .bc-col-head { position: sticky; top: 0; z-index: 3; }
+
+.bc-due-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 9px 10px 0;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: radial-gradient(ellipse at 100% 0, #594575, transparent 72%), #29203b;
+  box-shadow: inset 0 1px #ffffff29;
+  color: #fff;
+}
+.bc-due-box span {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #e5d9f2;
+}
+.bc-due-box strong {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.8px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.bc-due-box em {
+  margin-top: 2px;
+  font-size: 10px;
+  font-style: normal;
+  line-height: 1.4;
+  color: #f8c98a;
+}
+
+.bc-tender {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px 13px 12px;
+}
+.bc-tender-set { margin: 0; padding: 0; border: 0; }
+.bc-tender-set legend {
+  padding: 0;
+  margin-bottom: 5px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bc-muted);
+}
+.bc-tender-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.bc-tender-opt { position: relative; cursor: pointer; }
+.bc-tender-opt input {
+  position: absolute;
+  width: 1px; height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.bc-tender-opt > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--bc-line);
+  border-radius: var(--bc-r-sm);
+  background: #fcfaff;
+}
+.bc-tender-opt strong { font-size: 11.5px; font-weight: 750; line-height: 1.25; }
+.bc-tender-opt small { font-size: 9px; color: var(--bc-muted); line-height: 1.3; }
+.bc-tender-opt:hover > span { border-color: #c9c2ee; }
+.bc-tender-opt input:checked + span {
+  background: #eee5fb;
+  border-color: #8f74b9;
+  box-shadow: inset 0 0 0 1px #a084c642;
+  color: #422e61;
+}
+.bc-tender-opt input:focus-visible + span {
+  outline: 2px solid var(--bc-lav-deep);
+  outline-offset: 1px;
+}
+
+.bc-ref-label {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bc-muted);
+}
+.bc-ref-label span {
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--bc-muted);
+}
+.bc-ref {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--bc-line);
+  border-radius: var(--bc-r-sm);
+  background: var(--bc-canvas);
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--bc-ink);
+}
+.bc-ref:focus { outline: 2px solid var(--bc-lav-deep); outline-offset: 1px; background: var(--bc-paper); }
+
+.bc-receipt {
+  margin: 0;
+  padding: 8px 0 0;
+  border-top: 1px dashed var(--bc-line);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.bc-receipt > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--bc-muted);
+}
+.bc-receipt dd { margin: 0; color: var(--bc-ink-2); font-weight: 700; }
+.bc-receipt .grand {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--bc-line);
+  font-size: 13px;
+  color: var(--bc-ink);
+  font-weight: 800;
+}
+.bc-receipt .grand dd { font-size: 16px; font-weight: 800; letter-spacing: -0.4px; }
+
+.bc-collect {
+  width: 100%;
+  min-height: 40px;
+  padding: 10px 12px;
+  border: 1px solid #bed65f;
+  border-radius: var(--bc-r-sm);
+  background: linear-gradient(155deg, #eaf9b0, #ffffff00 70%), var(--bc-lime);
+  box-shadow: inset 0 1px #ffffffae, 0 3px 8px #5269251c;
+  color: #283519;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.1px;
+  cursor: pointer;
+}
+.bc-collect:hover { background-color: var(--bc-lime-hover); border-color: #9db843; }
+.bc-collect:active { box-shadow: inset 0 2px 5px #52692538; }
+.bc-collect:focus-visible { outline: 2px solid var(--bc-ink); outline-offset: 2px; }
+
+.bc-tender-note {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--bc-muted);
+}
+
+.bc-mix {
+  margin: 0 10px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--bc-line-2);
+  border-radius: var(--bc-r-sm);
+  background: #faf7fd;
+}
+.bc-mix h3 {
+  margin: 0 0 5px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bc-muted);
+}
+.bc-mix ul { margin: 0; padding: 0; list-style: none; }
+.bc-mix li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  padding: 2px 0;
+  font-size: 11px;
+  color: var(--bc-ink-2);
+}
+.bc-mix li .bc-count { color: var(--bc-muted); }
+.bc-mix li .bc-num { font-weight: 700; }
+.bc-mix-empty { margin: 0; font-size: 11px; color: var(--bc-muted); }
+
+/* ── Blank / empty ──────────────────────────────────────────────────────── */
+.bc-blank {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1 1 auto;
+  padding: 34px 26px;
+  text-align: center;
+}
+.bc-blank-title {
+  margin: 0 0 5px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+}
+.bc-blank p { margin: 0 auto; max-width: 40ch; font-size: 11.5px; color: var(--bc-muted); }
+
+.bc-empty {
+  padding: 22px 16px;
+  text-align: center;
+  color: var(--bc-muted);
+}
+.bc-empty p { margin: 0; font-size: 11.5px; }
+.bc-empty-title {
+  margin: 0 0 4px !important;
+  font-size: 10.5px !important;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bc-ink-2);
+}
+.bc-empty .bc-btn { margin-top: 9px; }
+
+/* ── Ledger ─────────────────────────────────────────────────────────────── */
+.bc-ledger {
+  background: var(--bc-paper);
+  border: 1px solid var(--bc-line);
+  border-radius: var(--bc-r);
+  box-shadow: var(--bc-panel-shadow);
+  overflow: hidden;
+}
+.bc-ledger-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--bc-line);
+  background: linear-gradient(115deg, #edf5ef, #fcfbfe 64%);
+}
+.bc-ledger-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--bc-ink);
+}
+.bc-ledger-head p { margin: 1px 0 0; font-size: 10.5px; color: var(--bc-muted); }
+
+.bc-table-wrap { overflow-x: auto; }
+.bc-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.bc-table thead th {
+  padding: 6px 10px;
+  background: #f7f3fb;
+  border-bottom: 1px solid var(--bc-line);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--bc-muted);
+  text-align: left;
+  white-space: nowrap;
+}
+.bc-table thead .bc-c-money { text-align: right; }
+.bc-table tbody td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--bc-line-2);
+  color: var(--bc-ink-2);
+}
+.bc-table tbody tr:last-child td { border-bottom: 0; }
+.bc-table tbody tr:hover td { background: #fcfbff; }
+.bc-table a { color: var(--bc-lav-deep); font-weight: 700; text-decoration: none; }
+.bc-table a:hover { text-decoration: underline; }
+.bc-uhid { font-size: 10.5px; color: #5a5a68 !important; letter-spacing: 0.01em; }
+
+.bc-pager { display: flex; align-items: center; gap: 4px; }
+.bc-pager-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--bc-line);
+  border-radius: 999px;
+  background: var(--bc-paper);
+  color: var(--bc-ink-2);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.bc-pager-btn:hover { background: var(--bc-lav-soft); text-decoration: none; }
+.bc-pager-btn[aria-disabled="true"] { opacity: 0.4; }
+.bc-pager-count { border-color: transparent; background: transparent; color: var(--bc-muted); }
+
+/* ── Search matches ─────────────────────────────────────────────────────── */
+.bc-matches {
+  padding: 9px 12px;
+  background: var(--bc-paper);
+  border: 1px solid var(--bc-line);
+  border-radius: var(--bc-r);
+}
+.bc-matches h2 {
+  margin: 0 0 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bc-muted);
+}
+.bc-matches ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bc-matches a {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--bc-line);
+  border-radius: 999px;
+  color: var(--bc-ink);
+  text-decoration: none;
+  font-size: 11.5px;
+}
+.bc-matches a:hover { background: var(--bc-lav-soft); border-color: rgba(155, 135, 248, 0.45); text-decoration: none; }
+.bc-matches small { font-size: 10px; color: var(--bc-muted); }
+.bc-no-match { margin: 0; padding: 0 2px; font-size: 11px; color: var(--bc-muted); }
+
+.bc-print-only { display: none; }
+
+/* ── Focus ──────────────────────────────────────────────────────────────── */
+.bc-page a:focus-visible,
+.bc-page button:focus-visible,
+.bc-page summary:focus-visible {
+  outline: 2px solid var(--bc-lav-deep);
+  outline-offset: 2px;
+}
+
+.bc-page .bill-pending-group > summary:focus-visible { outline-offset: -3px; }
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .bc-page :is(.bc-btn, .bc-collect, .bc-tender-opt > span, .bill-pending-group > summary) {
+    transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  }
+  .bc-q-caret { transition: transform 140ms ease; }
+}
+
+/* ══════════════ RESPONSIVE ══════════════ */
+
+/* Tablet: queue rail narrows, tender column stays reachable */
+@media (max-width: 1280px) {
+  .bc-counter { grid-template-columns: 258px minmax(0, 1fr) 292px; }
+  .bc-top { grid-template-columns: auto minmax(0, 1fr); }
+  .bc-daybar { grid-column: 1 / -1; justify-self: stretch; }
+  .bc-daybar > div { flex: 1 1 0; }
+}
+
+/* Below 1080: three columns become two — bill + tender side by side,
+   queue moves above as a compact horizontal strip. */
+@media (max-width: 1080px) {
+  .bc-counter {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-areas:
+      "queue queue"
+      "bill  pay";
+  }
+  .bc-col-bill { grid-area: bill; max-height: none; }
+  .bc-col-pay { grid-area: pay; max-height: none; align-self: start; }
+  .bc-col-pay > .bc-col-head { position: static; }
+
+  /* The queue is the cashier's main navigator. Never trap rows inside a
+     scrollbox here: lay the patients out as a horizontal strip instead. */
+  .bc-col-queue { grid-area: queue; max-height: none; }
+  .bc-queue {
+    display: flex;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x proximity;
+  }
+  .bc-page .bill-pending-group {
+    flex: 0 0 245px;
+    border-bottom: 0;
+    border-left: 1px solid var(--bc-line-2);
+    scroll-snap-align: start;
+  }
+  .bc-page .bill-pending-group:first-child { border-left: 0; }
+  .bc-page .bill-pending-group[open] { background: #fbfafe; }
+  .bc-page .bill-pending-group > summary[data-active] { box-shadow: inset 0 3px 0 var(--bc-lav); }
+}
+
+@media (max-width: 860px) {
+  .bc-col { max-height: none; }
+  .bc-counter {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "queue"
+      "bill"
+      "pay";
+  }
+  .bc-col-queue { max-height: none; }
+  .bc-queue { max-height: 320px; }
+  .bc-search { grid-column: 1 / -1; order: 3; }
+}
+
+@media (max-width: 640px) {
+  .bc-top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 11px;
+  }
+  .bc-search .bc-btn, .bc-filterbar .bc-btn { min-height: 36px; }
+  .bc-filterbar select, .bc-filterbar input[type="date"] { height: 34px; }
+  .bc-tender-opt > span { min-height: 44px; justify-content: center; }
+
+  /* A phone has no room for name and buttons on one line: give the patient
+     the full width, then let the actions sit underneath. */
+  .bc-patient-bar { flex-direction: column; align-items: stretch; gap: 8px; }
+  .bc-patient-id { flex: none; }
+  .bc-patient-actions { justify-content: flex-start; }
+  .bc-patient-actions .bc-btn { flex: 1 1 auto; }
+  .bc-daybar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bc-title { font-size: 23px; }
+  .bc-pager { width: 100%; justify-content: space-between; }
+  .bc-pager-count { flex: 1 1 auto; justify-content: center; }
+  .bc-bill-foot .bc-slip-link { flex: 1 1 auto; }
+
+  /* Ledger rows become labelled cards on a phone. */
+  .bc-table-wrap { border: 0; }
+  .bc-table, .bc-table tbody, .bc-table tr, .bc-table td { display: block; width: 100%; }
+  .bc-table thead { display: none; }
+  .bc-table tbody tr {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--bc-line);
+  }
+  .bc-table tbody tr:last-child { border-bottom: 0; }
+  .bc-table tbody td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 1px 0;
+    border: 0;
+    text-align: right;
+  }
+  .bc-table tbody td::before {
+    content: attr(data-label);
+    flex: none;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--bc-muted);
+  }
+  .bc-table tbody td:first-child {
+    padding-bottom: 4px;
+    font-size: 12.5px;
+    font-weight: 750;
+  }
+  .bc-table tbody td:first-child::before { content: none; }
+  .bc-table tbody td:last-child {
+    margin-top: 3px;
+    padding-top: 4px;
+    border-top: 1px dashed var(--bc-line);
+    font-size: 13px;
+    font-weight: 800;
+  }
+}
+
+@media (max-width: 480px) {
+  body:has(.bc-page) .topbar { gap: 10px; padding: 10px 14px; }
+  body:has(.bc-page) .topbar > .doctor { display: none; }
+  body:has(.bc-page) .nav-mobile-toggle { flex: 0 0 38px; margin-left: 0; }
+  body:has(.bc-page) .user-name {
+    max-width: 32vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* ══════════════ COUNTER FOCUS RAIL ══════════════
+   The bill grid is the widest thing on the page and the 260px sidebar is
+   the widest thing competing with it. On the counter only, the sidebar
+   collapses to a 68px icon rail so the queue / bill / tender columns get
+   the width. Scoped to body.bc-focus, set by the counter page itself, so
+   every other workspace keeps its normal sidebar.
+
+   Below 861px the sidebar is already an overlay drawer (display:none), so
+   the rail must not apply there — the drawer toggle owns that range. */
+
+.bc-rail-toggle {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  /* Literal tokens: this button lives in the topbar, outside .bc-page,
+     so the --bc-* custom properties are not in scope here. */
+  border: 1px solid #e4e3ec;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #33343f;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.bc-rail-toggle:hover {
+  background: #f2f0fd;
+  border-color: #d9d2f7;
+  color: #5b4ba6;
+}
+.bc-rail-toggle:focus-visible {
+  outline: 2px solid #9b87f8;
+  outline-offset: 2px;
+}
+.bc-rail-toggle svg { transition: transform 0.18s ease; }
+body.bc-focus .bc-rail-toggle svg { transform: rotate(180deg); }
+
+@media (min-width: 861px) {
+  .bc-rail-toggle { display: inline-flex; }
+
+  /* Lifting the container cap is what actually hands the width to the grid.
+     style.css caps .container at 1220px and mindbloom.css at 1520px; without
+     this the reclaimed sidebar width is just extra page margin. */
+  body.bc-focus .container { max-width: none; }
+
+  body.bc-focus .sidebar {
+    width: 68px;
+    padding: 22px 8px 16px;
+    transition: width 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Brand: mark only. The text is clipped rather than removed so the brand
+     link keeps an accessible name. */
+  body.bc-focus .brand {
+    justify-content: center;
+    padding: 2px 0 16px;
+    gap: 0;
+  }
+  body.bc-focus .brand-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* Emergency card: shrink to the heartbeat tile, keep its accessible name. */
+  body.bc-focus .rd-emergency-card {
+    width: 44px;
+    min-height: 0;
+    margin: 10px auto;
+    padding: 4px;
+    gap: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 13px;
+  }
+  body.bc-focus .rd-emergency-card::after { display: none; }
+  body.bc-focus .rd-intake-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  body.bc-focus .rd-pulse-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+  }
+  body.bc-focus .rd-pulse-icon svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  body.bc-focus .nav-section-label {
+    padding: 10px 0 2px;
+    text-align: center;
+    font-size: 0;
+  }
+  body.bc-focus .nav-section-label::after {
+    content: "";
+    display: block;
+    width: 18px;
+    height: 1px;
+    margin: 0 auto;
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  /* Nav items: icon only, centred. The label is clipped rather than removed,
+     so each link keeps a real accessible name for screen readers. */
+  body.bc-focus .nav-item {
+    justify-content: center;
+    gap: 0;
+    padding: 11px 0;
+  }
+  body.bc-focus .nav-item:hover { transform: none; }
+  body.bc-focus .nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  /* Badges are decorative and would only pad the rail. */
+  body.bc-focus .nav-subtag { display: none; }
+
+  /* Icon-only links lose the text cue, so give keyboard focus a ring that is
+     visible against the dark rail. */
+  body.bc-focus .nav-item:focus-visible,
+  body.bc-focus .rd-emergency-card:focus-visible {
+    outline: 2px solid #d4f150;
+    outline-offset: -2px;
+  }
+
+  /* Profile tile: avatar over the sign-out button, info clipped. */
+  body.bc-focus .side-profile-tile {
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+  }
+  body.bc-focus .profile-info {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  body.bc-focus .sidebar-footer { display: none; }
+
+  /* Calendar: a month grid cannot fit the 52px rail content box (the head
+     buttons and 7 columns would overflow it and stick out of the rail), so
+     the full calendar hides like the footer and the compact today tile
+     takes its place above the profile tile. Clicking the tile expands
+     the sidebar (handled in base.html). */
+  body.bc-focus .side-calendar { display: none; }
+  body.bc-focus .side-calendar-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    width: 44px;
+    min-height: 44px;
+    margin: 0 auto;
+    padding: 5px 2px;
+    border-radius: 13px;
+    border: 1px solid rgba(212, 241, 80, 0.35);
+    background: rgba(212, 241, 80, 0.12);
+    color: #eefcb0;
+    font: inherit;
+    cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+  body.bc-focus .side-calendar-rail:hover {
+    background: rgba(212, 241, 80, 0.22);
+    border-color: rgba(212, 241, 80, 0.55);
+  }
+  body.bc-focus .side-calendar-rail:focus-visible {
+    outline: 2px solid #d4f150;
+    outline-offset: -2px;
+  }
+  body.bc-focus .side-cal-rail-day {
+    font-size: 17px;
+    font-weight: 800;
+    line-height: 1;
+    color: #ffffff;
+  }
+  body.bc-focus .side-cal-rail-month {
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    line-height: 1.1;
+  }
+}
+
+/* The counter runs a touch tighter once the rail frees the width: the queue
+   trims a little, the charge grid takes the difference. Scoped to 1081px+,
+   where the counter is still three columns — below that the two-column
+   responsive layout owns the grid and must not be overridden. */
+@media (min-width: 1081px) {
+  body.bc-focus .bc-counter {
+    grid-template-columns: 278px minmax(0, 1fr) 322px;
+  }
+}
+
+/* Between 1081 and 1280 the base layout already trims the queue and tender
+   columns, so match it rather than widening them back. */
+@media (min-width: 1081px) and (max-width: 1280px) {
+  body.bc-focus .bc-counter {
+    grid-template-columns: 240px minmax(0, 1fr) 292px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.bc-focus .sidebar,
+  .bc-rail-toggle,
+  .bc-rail-toggle svg { transition: none; }
+}
+
+/* ══════════════ PRINT ══════════════ */
+@media print {
+  .sidebar, .topbar, .bc-search, .bc-filterbar, .bc-btn,
+  .bc-tender, .bc-tender-note, .bc-collect, .bc-receipt,
+  .bc-mix, .bc-pager, .bc-patient-actions,
+  .bc-q-caret, .bc-q-open, .bc-slip-link, .bc-no-match,
+  .bc-remove-form, .bc-c-action { display: none !important; }
+
+  /* The payment column exists to take money. On paper the charge table's
+     total already answers "how much", so the column is pure whitespace. */
+  .bc-col-pay { display: none !important; }
+
+  .bc-print-only { display: block !important; font-size: 9pt; color: #444; }
+
+  .bc-page { font-size: 9pt; }
+  .bc-top, .bc-daybar > div, .bc-col, .bc-ledger {
+    background: #fff;
+    box-shadow: none;
+  }
+  .bc-counter { display: block; }
+  .bc-col {
+    display: block;
+    max-height: none;
+    overflow: visible;
+    border: 1px solid #ccc;
+    border-radius: 0;
+    margin-bottom: 8mm;
+    break-inside: avoid;
+  }
+  .bc-due-box {
+    display: none;
+  }
+  .bc-charge-wrap, .bc-queue { max-height: none; overflow: visible; }
+  .bc-charge thead th, .bc-table thead th {
+    position: static;
+    background: #fff;
+    color: #000;
+    border-bottom: 1px solid #999;
+  }
+  .bc-charge tfoot td, .bc-col-head, .bc-ledger-head, .bc-patient-bar, .bc-bill-foot {
+    background: #fff !important;
+  }
+  .bc-page .bill-pending-group > summary[data-active] { box-shadow: none; }
+  .bc-charge tr, .bc-table tr, .bc-page .bill-pending-group { break-inside: avoid; }
+}

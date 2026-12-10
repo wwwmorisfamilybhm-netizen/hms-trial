@@ -1,0 +1,128 @@
+{% comment %}
+  Booking form body shared by the full-page form and the New Appointment
+  popup dialog (loaded as a fragment when `dialog` is in the context).
+{% endcomment %}
+<form method="post" action="{% url 'appointment_create' %}" novalidate class="rd-appointment-form ab-form">
+  {% csrf_token %}
+  {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+  {% if dialog %}<input type="hidden" name="dialog" value="1">{% endif %}
+  {% if form.non_field_errors %}<div class="error" style="margin-bottom:12px;">{{ form.non_field_errors }}</div>{% endif %}
+
+  <div class="ab-dialog-main">
+    <div class="ab-dialog-fields">
+      <section class="ab-section">
+        <div class="ab-section-head">
+          <span class="ab-step">1</span>
+          <div><h3>Patient and doctor</h3><span>Who is visiting, and with whom</span></div>
+        </div>
+        <div class="ab-grid">
+          <div class="field ab-full">
+            <label for="{{ form.patient.id_for_label }}">{{ form.patient.label }}</label>
+            <div class="ab-patient-search" data-patient-search data-search-url="{% url 'appointment_patient_search' %}">
+              <input type="text" id="abPatientSearch" class="ab-patient-search-input"
+                     placeholder="Type patient name, UHID or phone…"
+                     autocomplete="off" role="combobox" aria-expanded="false"
+                     aria-controls="abPatientList" aria-autocomplete="list" hidden>
+              <ul class="ab-patient-list" id="abPatientList" role="listbox" hidden></ul>
+              {{ form.patient }}
+            </div>
+            <span class="ab-hint" data-patient-hint hidden>Start typing (2+ letters) — matching patients appear here. Use ↑ ↓ and Enter, or click a name.</span>
+            {% if form.patient.errors %}<span class="error">{{ form.patient.errors.0 }}</span>{% endif %}
+          </div>
+          <div class="field ab-full">
+            <label for="{{ form.doctor.id_for_label }}">{{ form.doctor.label }}</label>
+            {{ form.doctor }}{% if form.doctor.errors %}<span class="error">{{ form.doctor.errors.0 }}</span>{% endif %}
+          </div>
+        </div>
+      </section>
+
+      <section class="ab-section">
+        <div class="ab-section-head">
+          <span class="ab-step">2</span>
+          <div><h3>Date and token slot</h3><span>Pick a free row from the live schedule</span></div>
+        </div>
+        <div class="ab-grid">
+          <div class="field ab-full">
+            <label for="{{ form.date.id_for_label }}">{{ form.date.label }}</label>
+            <div class="rd-when-picker" data-date-picker>
+              <div class="rd-when-row">
+                <button type="button" class="rd-step" data-day-step="-1" aria-label="Previous day">‹</button>
+                {{ form.date }}
+                <button type="button" class="rd-step" data-day-step="1" aria-label="Next day">›</button>
+              </div>
+              <div class="rd-chip-row">
+                <button type="button" class="rd-chip" data-day-offset="0">Today</button>
+                <button type="button" class="rd-chip" data-day-offset="1">Tomorrow</button>
+                <button type="button" class="rd-chip" data-day-offset="7">+7 days</button>
+              </div>
+            </div>
+            {% if form.date.errors %}<span class="error">{{ form.date.errors.0 }}</span>{% endif %}
+          </div>
+
+          <div class="field ab-full">
+            <div class="rw-selected-slot" data-appointment-selected>
+              <span class="rw-selected-icon" aria-hidden="true">#</span>
+              <div>
+                <span class="rw-kicker">SELECTED TOKEN SLOT</span>
+                <strong data-appointment-selected-token>{% if board.selected_token %}Token #{{ board.selected_token }}{% else %}Token assigned on save{% endif %}</strong>
+                <span data-appointment-selected-time>{% if board.selected_time_display %}{{ board.selected_time_display }}{% else %}Choose a slot from the board{% endif %} · {{ board.slot_minutes }} min</span>
+              </div>
+              <span class="rw-selected-change">Pick any free row →</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="ab-section">
+        <div class="ab-section-head">
+          <span class="ab-step">3</span>
+          <div><h3>Visit details</h3><span>Reason and fee</span></div>
+        </div>
+        <div class="ab-grid">
+          <div class="field ab-full">
+            <label for="{{ form.reason.id_for_label }}">{{ form.reason.label }}</label>
+            {{ form.reason }}{% if form.reason.errors %}<span class="error">{{ form.reason.errors.0 }}</span>{% endif %}
+          </div>
+          <div class="field">
+            <label for="{{ form.appointment_fee.id_for_label }}">{{ form.appointment_fee.label }}</label>
+            {{ form.appointment_fee }}
+            {% if form.appointment_fee.help_text %}<div class="ab-hint">{{ form.appointment_fee.help_text }}</div>{% endif %}
+            {% if form.appointment_fee.errors %}<span class="error">{{ form.appointment_fee.errors.0 }}</span>{% endif %}
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="ab-board-aside">
+      <div class="ab-board-block">
+        <div class="ab-board-toolbar">
+          <strong>Live token schedule</strong>
+          <span>Booked, overlapping and past slots cannot be selected.</span>
+        </div>
+        <div data-appointment-board
+             data-slots-url="{% url 'appointment_slots' %}"
+             data-appointment-id="{{ form.instance.pk|default:'' }}"
+             data-selected-token="{{ board.selected_token|default:'' }}">
+          {% include "core/registration_wizard/_token_board.html" with doctor=board.doctor day=board.day slots=board.slots next_token=board.next_token slot_minutes=board.slot_minutes %}
+        </div>
+        {% for error in form.start_time.errors %}<span class="error">{{ error }}</span>{% endfor %}
+        {% for error in form.duration_minutes.errors %}<span class="error">{{ error }}</span>{% endfor %}
+      </div>
+    </aside>
+  </div>
+
+  <div class="ab-footbar">
+    <dl class="ab-summary-inline" aria-live="polite">
+      <div class="ab-summary-row"><dt>Patient</dt><dd data-summary="patient">—</dd></div>
+      <div class="ab-summary-row"><dt>Doctor</dt><dd data-summary="doctor">—</dd></div>
+      <div class="ab-summary-row"><dt>Date</dt><dd data-summary="date">—</dd></div>
+      <div class="ab-summary-row"><dt>Token slot</dt><dd data-summary="time">—</dd></div>
+      <div class="ab-summary-row"><dt>Slot length</dt><dd data-summary="duration">—</dd></div>
+      <div class="ab-summary-row"><dt>Fee</dt><dd data-summary="fee">—</dd></div>
+    </dl>
+    <div class="ab-foot-actions">
+      <a href="{% url 'appointment_list' %}" class="rd-btn-outline" data-appointment-close>Cancel</a>
+      <button type="submit" class="rd-btn-primary">{{ submit_label|default:"Book appointment" }}</button>
+    </div>
+  </div>
+</form>

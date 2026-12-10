@@ -1,0 +1,58 @@
+<div class="rw-board" data-next-token="{{ next_token|default:'' }}" data-slot-minutes="{{ slot_minutes|default:15 }}">
+  <div class="rw-board-head">
+    <div>
+      <span class="rw-kicker">TOKEN SCHEDULE</span>
+      <h3>{% if doctor %}Dr. {{ doctor.get_full_name|default:doctor.username }}{% else %}Select a doctor{% endif %}</h3>
+      <p>{{ day|date:"D, d M Y" }}{% if slot_minutes %} · {{ slot_minutes }}-minute slots{% endif %}</p>
+    </div>
+    {% if next_token %}<span class="rw-board-next">Next token <strong>#{{ next_token }}</strong></span>{% endif %}
+  </div>
+
+  {% if slots %}
+    <div class="rw-board-scroll">
+      <table class="rw-token-table">
+        <thead>
+          <tr><th scope="col">Time</th><th scope="col">Token</th><th scope="col">MRN</th><th scope="col">Name</th></tr>
+        </thead>
+        <tbody>
+          {% for slot in slots %}
+            <tr class="rw-slot{% if slot.is_past %} is-past{% endif %}{% if slot.is_selected %} is-selected{% endif %}{% if slot.is_current %} is-current{% endif %}{% if slot.is_continuation %} is-continuation{% endif %}{% if slot.has_conflict %} has-conflict{% endif %}"
+                data-rw-slot
+                data-time="{{ slot.time|time:'H:i' }}"
+                data-token="{{ slot.token_number|default:'' }}"
+                data-selectable="{{ slot.selectable|yesno:'true,false' }}"
+                data-duration="{{ slot_minutes|default:15 }}"
+                tabindex="{% if slot.selectable %}0{% else %}-1{% endif %}"
+                aria-selected="{% if slot.is_selected %}true{% else %}false{% endif %}"
+                {% if slot.selectable %}role="button" aria-label="Select {{ slot.time|time:'h:i A' }}{% if slot.token_number %}, token {{ slot.token_number }}{% endif %}"{% endif %}>
+              <td class="rw-board-time">{{ slot.time|time:"h:i A" }}</td>
+              <td class="rw-board-token">
+                {% if slot.token_number %}<span class="rw-token">#{{ slot.token_number }}</span>{% else %}<span class="rw-token-empty">—</span>{% endif %}
+              </td>
+              <td class="rw-board-mrn">{% if slot.uhid %}{{ slot.uhid }}{% else %}<span class="rw-token-empty">—</span>{% endif %}</td>
+              <td class="rw-board-name">
+                {% if slot.is_continuation %}
+                  <span class="rw-board-note">continues</span>
+                {% elif slot.patient_name %}
+                  {{ slot.patient_name }}{% if slot.is_current %}<span class="rw-current">Current</span>{% endif %}
+                {% elif slot.is_past %}
+                  <span class="rw-board-note">past</span>
+                {% else %}
+                  <span class="rw-free">Free</span>
+                {% endif %}
+                {% if slot.has_conflict %}<span class="rw-conflict">overlap</span>{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="rw-board-hint">Tokens are assigned in booking order. Empty slots show “—” until a patient is booked.</p>
+  {% else %}
+    <div class="rw-board-empty">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <strong>{% if doctor %}No slots configured{% else %}Choose a doctor{% endif %}</strong>
+      <span>{% if doctor %}The consultation timing settings do not produce any slots for this date.{% else %}Select a doctor above to load the live token schedule.{% endif %}</span>
+    </div>
+  {% endif %}
+</div>

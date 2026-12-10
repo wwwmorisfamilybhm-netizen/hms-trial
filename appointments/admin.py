@@ -1,13 +1,6 @@
 from django.contrib import admin
 
-from .models import Doctor, Appointment
-
-
-@admin.register(Doctor)
-class DoctorAdmin(admin.ModelAdmin):
-    list_display = ["full_name", "specialty", "phone", "email"]
-    list_filter = ["specialty"]
-    search_fields = ["first_name", "last_name", "email"]
+from .models import Appointment
 
 
 @admin.register(Appointment)

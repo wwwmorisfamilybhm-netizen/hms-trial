@@ -1,0 +1,112 @@
+<div class="rw-step" data-step-name="payment">
+  <div class="rw-step-head">
+    <div>
+      <span class="rw-kicker">STEP 3 OF 3 · PAYMENT</span>
+      <h2>Collect payment</h2>
+      <p>The registration and consultation charges for this visit are listed below. Collect them together in one transaction.</p>
+    </div>
+    <div class="rw-head-meta">
+      <span class="rw-meta-chip rw-meta-lime">UHID <strong>#{{ patient.uhid|default:patient.pk }}</strong></span>
+      {% if appointment.token_number %}<span class="rw-meta-chip rw-meta-token">TOKEN <strong>#{{ appointment.token_number }}</strong></span>{% endif %}
+    </div>
+  </div>
+
+  <form method="post"
+        action="{% url 'registration_wizard_payment' appointment.pk %}"
+        class="rw-step-form"
+        data-step="payment"
+        data-appointment-id="{{ appointment.pk }}"
+        novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="wizard" value="1">
+
+    {% if error %}<div class="rw-alert rw-alert-error" role="alert">{{ error }}</div>{% endif %}
+
+    <div class="rw-body-grid rw-payment-grid">
+      <div class="rw-main">
+        <section class="rw-card rw-patient-strip">
+          <div class="rw-patient-avatar">{{ patient.first_name|slice:":1"|upper }}{{ patient.last_name|slice:":1"|upper }}</div>
+          <div class="rw-patient-strip-info">
+            <span class="rw-kicker">PAYMENT FOR</span>
+            <strong>{{ patient.full_name }}</strong>
+            <span>UHID #{{ patient.uhid|default:patient.pk }} · {{ patient.phone|default:"No phone" }}{% if appointment.token_number %} · Token #{{ appointment.token_number }}{% endif %}</span>
+          </div>
+          <span class="rw-strip-status">Awaiting payment</span>
+        </section>
+
+        <section class="rw-card">
+          <div class="rw-card-head">
+            <span class="rw-step-no">₹</span>
+            <div><h3>Charges to collect</h3><p>{{ bills|length }} pending bill{{ bills|length|pluralize }} for this visit</p></div>
+          </div>
+          <div class="rw-bill-list">
+            {% for bill in bills %}
+              <div class="rw-bill-row">
+                <div>
+                  <strong>{{ bill.description }}</strong>
+                  <span>{{ bill.get_source_display }} · {{ bill.bill_number }}</span>
+                </div>
+                <strong>₹{{ bill.amount_due|floatformat:2 }}</strong>
+              </div>
+            {% empty %}
+              <div class="rw-bill-row"><div><strong>No pending bills</strong><span>This visit has nothing left to collect.</span></div><strong>₹0.00</strong></div>
+            {% endfor %}
+          </div>
+          <div class="rw-bill-total">
+            <span>Total to collect</span>
+            <strong>₹{{ total_due|floatformat:2 }}</strong>
+          </div>
+        </section>
+
+        <section class="rw-card">
+          <div class="rw-card-head">
+            <span class="rw-step-no">PM</span>
+            <div><h3>Payment method</h3><p>Choose how the counter received the amount</p></div>
+          </div>
+          <div class="rw-method-grid">
+            {% for value, label in payment_methods %}
+              <label class="rw-method{% if payment_method == value %} is-checked{% endif %}">
+                <input type="radio" name="payment_method" value="{{ value }}"{% if payment_method == value %} checked{% endif %}>
+                <span>
+                  <b aria-hidden="true">{% if value == 'cash' %}₹{% elif value == 'card' %}▣{% elif value == 'upi' %}↗{% elif value == 'credit' %}◷{% else %}•{% endif %}</b>
+                  <strong>{{ label }}</strong>
+                  <small>{% if value == 'cash' %}At counter{% elif value == 'card' %}Debit / credit{% elif value == 'upi' %}Digital transfer{% elif value == 'credit' %}Pay later{% else %}Other reference{% endif %}</small>
+                </span>
+              </label>
+            {% endfor %}
+          </div>
+          <label class="rw-reference-label" for="rwPaymentReference">Reference <span>(optional)</span></label>
+          <input id="rwPaymentReference" name="payment_reference" type="text" maxlength="100" autocomplete="off" placeholder="Receipt or transaction reference">
+          <p class="rw-method-help" data-rw-method-help>Confirm the cash amount received before recording.</p>
+        </section>
+      </div>
+
+      <aside class="rw-rail">
+        <section class="rw-card rw-payment-summary">
+          <span class="rw-kicker">PAYMENT SUMMARY</span>
+          <div class="rw-payment-amount"><span>Amount due</span><strong>₹{{ total_due|floatformat:2 }}</strong></div>
+          <dl class="rw-summary-list">
+            <div><dt>Patient</dt><dd>{{ patient.full_name }}</dd></div>
+            <div><dt>UHID</dt><dd>#{{ patient.uhid|default:patient.pk }}</dd></div>
+            {% if appointment.token_number %}<div><dt>Token</dt><dd>#{{ appointment.token_number }} · {{ appointment.start_time|time:"h:i A" }}</dd></div>{% endif %}
+            <div><dt>Bills</dt><dd>{{ bills|length }}</dd></div>
+          </dl>
+          <div class="rw-inline-note rw-inline-note-tight">
+            Payment confirms the visit and releases it to the OPD desk. The printed card will include the appointment token if one is assigned.
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <div class="rw-step-footer">
+      <div class="rw-footer-note">
+        <span class="rw-footer-total">Collecting <strong>₹{{ total_due|floatformat:2 }}</strong></span>
+        <span>Leaving now keeps the bill pending in the Bill Command Center.</span>
+      </div>
+      <div class="rw-footer-actions">
+        <button type="button" class="rw-btn rw-btn-ghost" data-rw-close>Pay later</button>
+        <button type="submit" class="rw-btn rw-btn-lime" data-rw-submit{% if not bills %} disabled{% endif %}>Collect payment <span aria-hidden="true">→</span></button>
+      </div>
+    </div>
+  </form>
+</div>

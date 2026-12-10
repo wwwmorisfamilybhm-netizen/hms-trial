@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}Inpatient Desk — Cams HMS{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{% static 'css/inpatient.css' %}?v=1">{% endblock %}
+{% block topbar_tools %}{% endblock %}
+{% block content %}<div class="ip-page">{% block inpatient_content %}{% endblock %}</div>{% endblock %}

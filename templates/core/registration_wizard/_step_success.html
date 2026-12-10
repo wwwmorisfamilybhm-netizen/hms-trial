@@ -1,0 +1,48 @@
+<div class="rw-step rw-success-step" data-step-name="success">
+  <div class="rw-success-hero">
+    <span class="rw-success-check" aria-hidden="true">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+    </span>
+    <span class="rw-kicker">REGISTRATION COMPLETE</span>
+    <h2>{{ patient.full_name }} is registered</h2>
+    <p>UHID <strong>#{{ patient.uhid|default:patient.pk }}</strong> · {{ patient.phone|default:"No phone" }}</p>
+    {% if appointment.token_number %}
+      <div class="rw-success-token">
+        <span>APPOINTMENT TOKEN</span>
+        <strong>#{{ appointment.token_number }}</strong>
+        <span>{{ appointment.start_time|time:"h:i A" }} · {{ appointment.date|date:"D, d M Y" }}{% if appointment.doctor %} · Dr. {{ appointment.doctor.get_full_name|default:appointment.doctor.username }}{% endif %}</span>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="rw-success-grid">
+    <section class="rw-card">
+      <div class="rw-card-head">
+        <span class="rw-step-no">✓</span>
+        <div><h3>Payment recorded</h3><p>{{ payment_method_label }}</p></div>
+      </div>
+      {% if paid_bills %}
+        <div class="rw-bill-list">
+          {% for bill in paid_bills %}
+            <div class="rw-bill-row">
+              <div><strong>{{ bill.description }}</strong><span>{{ bill.bill_number }} · {{ bill.get_source_display }}</span></div>
+              <strong>₹{{ bill.amount_due|floatformat:2 }}</strong>
+            </div>
+          {% endfor %}
+        </div>
+        <div class="rw-bill-total"><span>Total collected</span><strong>₹{{ total_paid|floatformat:2 }}</strong></div>
+      {% else %}
+        <div class="rw-inline-note rw-inline-note-tight">No payment was due for this visit.</div>
+      {% endif %}
+    </section>
+
+    <section class="rw-card rw-success-actions">
+      <span class="rw-kicker">NEXT STEP</span>
+      <h3>Print the patient card</h3>
+      <p>The card includes the UHID and, when assigned, the appointment token and time.</p>
+      <a href="{{ print_url }}" target="_blank" rel="noopener" class="rw-btn rw-btn-lime rw-btn-block">Print patient card <span aria-hidden="true">↗</span></a>
+      <button type="button" class="rw-btn rw-btn-outline rw-btn-block" data-rw-restart>Register next patient</button>
+      <button type="button" class="rw-btn rw-btn-ghost rw-btn-block" data-rw-done>Done, refresh register</button>
+    </section>
+  </div>
+</div>

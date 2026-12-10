@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.test import TestCase, Client
 from django.urls import reverse
+from django.utils import timezone
 from django.core.management import call_command
 
 from core.models import UserProfile
@@ -212,11 +213,11 @@ class OpdAssistantAccessTests(TestCase):
         self.assertNotContains(response, "Assessment Queue")
         self.assertNotContains(response, "Search patient register")
 
-    def test_inpatient_requires_opd_assistant_access(self):
+    def test_inpatient_requires_clinical_workspace_access(self):
         url = reverse("opd_inpatient_dashboard")
         self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}")
         self.client.force_login(self.doctor_user)
-        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.get(url).status_code, 200)
 
     def test_patient_and_service_queue_workflow(self):
         self.client.login(username="opd_staff", password="password123")
@@ -433,7 +434,7 @@ class OpdAssistantAccessTests(TestCase):
         )
         response = self.client.get(reverse("patient_bill_slip", args=[bill.pk]))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Payment Slip")
+        self.assertContains(response, "Bill &amp; payment")
         self.assertContains(response, "Registration Desk")
 
     def test_reception_dashboard_mindbloom_rendering(self):
@@ -443,9 +444,12 @@ class OpdAssistantAccessTests(TestCase):
         self.client.login(username="reception_agent", password="password123")
         response = self.client.get(reverse("reception_dashboard"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "mb-bento")
-        self.assertContains(response, "Patient Intake &amp; Flow Overview")
+        self.assertContains(response, "Today’s Overview")
+        self.assertContains(response, "Recent Registrations")
+        self.assertContains(response, "On-Duty Doctors")
         self.assertContains(response, "Counter Flow Activity")
+        self.assertContains(response, f'{reverse("bill_command_center")}#past-payments')
+        self.assertContains(response, f'{reverse("bill_command_center")}#pending-payments')
 
 
     def test_opd_assistant_dashboard_mindbloom_rendering(self):
@@ -1198,10 +1202,268 @@ class RegistrationDeskBenchmarkTests(TestCase):
             PatientBill.objects.filter(patient=patient, source=PatientBill.Source.REGISTRATION).exists()
         )
 
-    def test_registration_desk_renders_collection_strip_and_export_link(self):
+    def test_registration_desk_renders_actions_and_export_link(self):
         response = self.client.get(reverse("registration_desk"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Daily Collection")
+        self.assertContains(response, "New Registration")
         self.assertContains(response, reverse("registration_desk_export"))
         self.assertContains(response, "New Visit")
+
+    def _wizard_registration_payload(self, **overrides):
+        data = {
+            "first_name": "Wizard",
+            "second_name": "Test",
+            "last_name": "Patient",
+            "phone": "9876501234",
+            "patient_category": "GENERAL",
+            "payment_type": "cash",
+            "billing_type": "Individual",
+            "nationality": "India",
+            "state": "Bihar",
+            "wizard": "1",
+        }
+        data.update(overrides)
+        return data
+
+    def _post_wizard(self, url, data):
+        return self.client.post(
+            url,
+            data,
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            HTTP_X_REGISTRATION_WIZARD="1",
+        )
+
+    def test_registration_desk_includes_the_registration_wizard(self):
+        response = self.client.get(reverse("registration_desk"))
+        self.assertContains(response, 'id="registrationWizard"')
+        self.assertContains(response, 'id="rwStepBody"')
+        self.assertContains(response, "New patient registration")
+        self.assertContains(response, "registration_wizard")
+        self.assertContains(response, "rw-dialog")
+
+    def test_print_card_shows_the_appointment_token(self):
+        from datetime import timedelta
+
+        from appointments.models import Appointment
+
+        doctor = User.objects.create_user(username="card_doctor", first_name="Card", last_name="Doctor")
+        doctor.profile.designation = UserProfile.Designation.DOCTOR
+        doctor.profile.specialty = "GEN"
+        doctor.profile.save()
+        Appointment.objects.create(
+            patient=self.patient,
+            doctor=doctor,
+            date=timezone.localdate() + timedelta(days=1),
+            start_time=timezone.localtime().time().replace(hour=9, minute=0, second=0, microsecond=0),
+            duration_minutes=15,
+            token_number=1,
+            reason="Card token test",
+        )
+        response = self.client.get(reverse("patient_print_card", args=[self.patient.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "card-token-strip")
+        self.assertContains(response, "#1")
+        self.assertContains(response, "09:00 AM")
+
+    def test_reception_dashboard_includes_the_registration_wizard(self):
+        response = self.client.get(reverse("reception_dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="registrationWizard"')
+        self.assertContains(response, 'data-rw-open')
+
+    def test_wizard_start_returns_popup_markup(self):
+        response = self.client.get(
+            reverse("registration_wizard_start"),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["step"], "register")
+        self.assertIn('name="wizard" value="1"', payload["html"])
+        self.assertIn("Save &amp; continue", payload["html"])
+
+    def test_wizard_registration_returns_the_appointment_step(self):
+        response = self._post_wizard(
+            reverse("registration_desk_new"), self._wizard_registration_payload()
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["step"], "appointment")
+        self.assertIn("Book the appointment", payload["html"])
+        patient = Patient.objects.get(first_name="Wizard")
+        self.assertEqual(patient.uhid, "200002")
+        self.assertTrue(patient.appointments.filter(reason__contains="New patient").exists())
+        self.assertTrue(
+            PatientBill.objects.filter(patient=patient, source=PatientBill.Source.REGISTRATION).exists()
+        )
+
+    def test_wizard_invalid_registration_reopens_with_errors(self):
+        response = self._post_wizard(
+            reverse("registration_desk_new"),
+            self._wizard_registration_payload(first_name="", phone="12345"),
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["step"], "register")
+        self.assertIn("rw-error", payload["html"])
+        self.assertIn('name="wizard" value="1"', payload["html"])
+        self.assertIn("Save &amp; continue", payload["html"])
+        self.assertFalse(Patient.objects.filter(first_name="Wizard").exists())
+
+    def test_wizard_appointment_assigns_a_token_and_opens_payment(self):
+        from datetime import timedelta
+
+        from appointments.models import Appointment
+        from appointments.schedule import slot_times
+
+        doctor = User.objects.create_user(username="wizard_doctor", first_name="Wizard", last_name="Doctor")
+        doctor.profile.designation = UserProfile.Designation.DOCTOR
+        doctor.profile.specialty = "GEN"
+        doctor.profile.save()
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        first_slot = slot_times(tomorrow)[0]
+        registration = self._post_wizard(
+            reverse("registration_desk_new"), self._wizard_registration_payload()
+        ).json()
+        appointment = Appointment.objects.get(patient__first_name="Wizard")
+
+        response = self._post_wizard(
+            reverse("registration_wizard_appointment", args=[appointment.pk]),
+            {
+                "doctor": doctor.pk,
+                "date": tomorrow.isoformat(),
+                "start_time": first_slot.strftime("%H:%M"),
+                "reason": "New patient registration - OPD",
+                "wizard": "1",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"], payload.get("html", "")[:500])
+        self.assertEqual(payload["step"], "payment")
+        appointment.refresh_from_db()
+        from patients.models import ConsultationTimingSettings
+
+        self.assertEqual(appointment.doctor_id, doctor.pk)
+        self.assertEqual(appointment.token_number, 1)
+        self.assertEqual(appointment.date, tomorrow)
+        self.assertEqual(
+            appointment.duration_minutes,
+            ConsultationTimingSettings.current().slot_minutes,
+        )
+        self.assertEqual(payload["html"].count("rw-bill-row"), 1)
+
+    def test_wizard_payment_records_payment_and_shows_print_card(self):
+        from datetime import timedelta
+
+        from appointments.models import Appointment
+        from appointments.schedule import slot_times
+
+        doctor = User.objects.create_user(username="pay_doctor", first_name="Pay", last_name="Doctor")
+        doctor.profile.designation = UserProfile.Designation.DOCTOR
+        doctor.profile.specialty = "GEN"
+        doctor.profile.save()
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        first_slot = slot_times(tomorrow)[0]
+        self._post_wizard(
+            reverse("registration_desk_new"), self._wizard_registration_payload()
+        )
+        appointment = Appointment.objects.get(patient__first_name="Wizard")
+        self._post_wizard(
+            reverse("registration_wizard_appointment", args=[appointment.pk]),
+            {
+                "doctor": doctor.pk,
+                "date": tomorrow.isoformat(),
+                "start_time": first_slot.strftime("%H:%M"),
+                "reason": "New patient registration - OPD",
+                "wizard": "1",
+            },
+        )
+
+        response = self._post_wizard(
+            reverse("registration_wizard_payment", args=[appointment.pk]),
+            {"payment_method": "cash", "payment_reference": "WIZ-1", "wizard": "1"},
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["step"], "success")
+        self.assertIn("Print patient card", payload["html"])
+        self.assertIn(reverse("patient_print_card", args=[appointment.patient_id]), payload["html"])
+        bill = PatientBill.objects.get(patient=appointment.patient, source=PatientBill.Source.REGISTRATION)
+        self.assertEqual(bill.status, PatientBill.Status.PAID)
+        self.assertEqual(bill.payment_method, "cash")
+        self.assertEqual(bill.payment_reference, "WIZ-1")
+
+    def test_wizard_payment_step_skips_when_nothing_is_due(self):
+        from appointments.models import Appointment
+
+        self._post_wizard(
+            reverse("registration_desk_new"), self._wizard_registration_payload()
+        )
+        appointment = Appointment.objects.get(patient__first_name="Wizard")
+        appointment.bills.all().delete()
+        response = self.client.get(
+            reverse("registration_wizard_payment", args=[appointment.pk]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["step"], "success")
+        self.assertIn("Print patient card", payload["html"])
+
+    def test_wizard_token_board_lists_booked_patient(self):
+        from datetime import timedelta
+
+        from appointments.models import Appointment
+
+        doctor = User.objects.create_user(username="board_doctor", first_name="Board", last_name="Doctor")
+        doctor.profile.designation = UserProfile.Designation.DOCTOR
+        doctor.profile.specialty = "GEN"
+        doctor.profile.save()
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        self._post_wizard(
+            reverse("registration_desk_new"), self._wizard_registration_payload()
+        )
+        appointment = Appointment.objects.get(patient__first_name="Wizard")
+        Appointment.objects.create(
+            patient=self.patient,
+            doctor=doctor,
+            date=tomorrow,
+            start_time=timezone.localtime().time().replace(hour=10, minute=0, second=0, microsecond=0),
+            duration_minutes=15,
+            token_number=1,
+            reason="Existing booking",
+        )
+        response = self.client.get(
+            reverse("registration_wizard_slots"),
+            {
+                "appointment": appointment.pk,
+                "doctor": doctor.pk,
+                "date": tomorrow.isoformat(),
+                "selected_time": "10:00",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertIn(self.patient.full_name, payload["html"])
+        self.assertIn("10:00", payload["html"])
+        self.assertNotEqual(payload["selected_time"], "10:00")
+
+    def test_wizard_rejects_doctors(self):
+        doctor = User.objects.create_user(username="wizard_doctor_blocked", password="password123")
+        doctor.profile.designation = UserProfile.Designation.DOCTOR
+        doctor.profile.save()
+        self.client.login(username="wizard_doctor_blocked", password="password123")
+        response = self._post_wizard(
+            reverse("registration_desk_new"), self._wizard_registration_payload()
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(response.json()["ok"])
 

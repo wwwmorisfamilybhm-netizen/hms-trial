@@ -1,0 +1,34 @@
+{% comment %}
+  Mini month calendar for the Registration Desk sidebar dock.
+  Rendered by the inline script in base.html (search "sidebarCalendar").
+  Sits directly above the Registration Desk profile / logout tile.
+
+  The rail tile is only shown in the bill counter's collapsed icon rail
+  (body.bc-focus, see billing_command_center.css): a month grid cannot
+  fit a 68px rail, so the full calendar hides there and this compact
+  "today" tile takes its place. Clicking it expands the sidebar.
+{% endcomment %}
+<button type="button" class="side-calendar-rail" data-cal-rail title="Expand navigation">
+  <span class="side-cal-rail-day" data-cal-rail-day></span>
+  <span class="side-cal-rail-month" data-cal-rail-month></span>
+</button>
+<div class="side-calendar" data-sidebar-calendar aria-label="Calendar">
+  <div class="side-cal-head">
+    <button type="button" class="side-cal-nav" data-cal-prev aria-label="Previous month">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </button>
+    <span class="side-cal-title" data-cal-title aria-live="polite"></span>
+    <button type="button" class="side-cal-nav" data-cal-next aria-label="Next month">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+    </button>
+  </div>
+  <div class="side-cal-weekdays" aria-hidden="true">
+    <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+  </div>
+  <div class="side-cal-grid" data-cal-grid></div>
+  <div class="side-cal-foot">
+    <span class="side-cal-selected" data-cal-selected></span>
+    <button type="button" class="side-cal-today" data-cal-today>Today</button>
+  </div>
+  <noscript><p class="side-cal-noscript">Enable JavaScript to view the calendar.</p></noscript>
+</div>

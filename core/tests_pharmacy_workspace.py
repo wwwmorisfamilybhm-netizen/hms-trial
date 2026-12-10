@@ -913,7 +913,7 @@ class PharmacyWorkspaceTests(TestCase):
         tabs = {key: count for key, _, count in queue.context["tabs"]}
         self.assertEqual(vitals["ready"], tabs["ready"])
         self.assertEqual(dash.context["queue_counts"]["ready"], tabs["ready"])
-        self.assertContains(dash, "Ready to hand over")
+        self.assertContains(dash, "Ready for the patient")
 
     def test_settings_rejects_a_critical_window_wider_than_the_watch_window(self):
         self.client.force_login(self.admin)

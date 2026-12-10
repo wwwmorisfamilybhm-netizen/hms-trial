@@ -4,8 +4,10 @@ Keeping the visit/bill creation in one place means a brand-new registration and
 an OPD revisit produce exactly the same appointment + registration bill shape.
 """
 
+import base64
 from decimal import Decimal, InvalidOperation
 
+from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -76,6 +78,53 @@ def create_opd_visit_for_patient(
             )
 
     return appointment, bill
+
+
+def register_new_patient(form, *, user, photo_data=""):
+    """Persist a validated registration form and open its OPD visit.
+
+    The patient's UHID is assigned inside the same transaction as the visit and
+    bill, so the registration desk wizard, the full-page registration form and
+    any future counter screen all produce the same record shape.
+    """
+    with transaction.atomic():
+        last_locked = Patient.objects.select_for_update().order_by("-id").first()
+        current_mr = (
+            int(last_locked.uhid) + 1
+            if (last_locked and last_locked.uhid and last_locked.uhid.isdigit())
+            else 100001
+        )
+        patient = form.save(commit=False)
+        patient.uhid = str(current_mr)
+
+        if photo_data and photo_data.startswith("data:image"):
+            try:
+                format_header, imgstr = photo_data.split(";base64,")
+                ext = "jpg"
+                if "png" in format_header:
+                    ext = "png"
+                elif "webp" in format_header:
+                    ext = "webp"
+                clean_name = patient.first_name.lower().replace(" ", "_") or "patient"
+                filename = f"patient_{current_mr}_{clean_name}.{ext}"
+                patient.photo.save(
+                    filename, ContentFile(base64.b64decode(imgstr)), save=False
+                )
+            except Exception:
+                # A bad camera payload must never block a registration.
+                pass
+
+        patient.save()
+        appointment, bill = create_opd_visit_for_patient(
+            patient,
+            user=user,
+            reg_fee=patient.reg_fee,
+            con_fee=patient.con_fee,
+            discount=patient.discount,
+            reason="New patient registration - OPD",
+        )
+
+    return patient, appointment, bill
 
 
 def find_potential_duplicates(phone="", aadhar_no=""):
