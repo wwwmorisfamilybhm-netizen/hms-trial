@@ -1,14 +1,14 @@
 .pharmacy-page { --ph-teal: #106b64; --ph-line: #e4e1eb; --ph-muted: #615e70; background: #f5f4fa; }
 .pharmacy-page .main, .pharmacy-page .container { min-width: 0; }
-.pharmacy-page .container { width: 100%; max-width: 1840px; margin-inline: auto; }
+.pharmacy-page .container { width: 100%; margin-inline: auto; }
 .ph-head, .ph-panel-head, .ph-line, .ph-rx header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .ph-head { width: 100%; padding-block: 6px 12px; }
 .ph-kicker { margin: 0 0 4px; color: var(--ph-teal); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: .72rem; }
-.ph-head h1 { margin: 0; font-size: clamp(1.8rem, 3vw, 2.55rem); line-height: 1.15; letter-spacing: -.045em; }
+.ph-head h1 { margin: 0; font-size: 30px; line-height: 1.15; letter-spacing: -.045em; }
 .ph-date, .ph-time, .ph-row small, .ph-note, .ph-panel p, .ph-panel dt { color: var(--ph-muted); }
 .ph-date, .ph-time { font-size: .8rem; }
 .ph-desk { display: grid; grid-template-columns: minmax(0,1fr) minmax(220px,26%); gap: 18px; align-items: start; }
-.ph-panel { min-width: 0; padding: clamp(16px,2vw,26px); border: 1px solid var(--ph-line); background: white; border-radius: 20px; box-shadow: 0 4px 18px #30204706; }
+.ph-panel { min-width: 0; padding: 22px; border: 1px solid var(--ph-line); background: white; border-radius: 20px; box-shadow: 0 4px 18px #30204706; }
 .ph-panel h2, .ph-panel h3 { margin: 0; line-height: 1.3; }
 .ph-panel h2 { font-size: 1.12rem; letter-spacing: -.025em; }
 .ph-panel h3 { font-size: 1rem; }

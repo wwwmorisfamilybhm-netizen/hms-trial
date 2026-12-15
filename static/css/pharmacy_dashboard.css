@@ -18,7 +18,7 @@
   --pd-rose-ink: #b91c1c;
   background: var(--pd-cream);
 }
-.pd-dash .container { max-width: 1320px; }
+.pd-dash .container { max-width: var(--hms-container-max); }
 .pd-dash .pd-wrap { display: grid; gap: 22px; padding: 8px 0 40px; }
 
 .pd-dash .pd-hero {
@@ -28,7 +28,7 @@
   grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.8fr);
   gap: 28px;
   align-items: center;
-  padding: clamp(26px, 4vw, 48px);
+  padding: 32px;
   border-radius: 32px;
   background: linear-gradient(135deg, #f0eefb 0%, #f4f3fb 55%, #e6f5ec 100%);
 }

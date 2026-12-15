@@ -5,7 +5,7 @@
 {% block body_class %}opd-dashboard{% endblock %}
 
 {% block page_styles %}
-<link rel="stylesheet" href="{% static 'css/opd_assistant_dashboard.css' %}?v=20261215a">
+<link rel="stylesheet" href="{% static 'css/opd_assistant_dashboard.css' %}?v=20261215c">
 {% endblock %}
 
 {% block content %}
@@ -15,10 +15,6 @@
   <header class="od-home-header">
     <div>
       <h1>OPD Desk</h1>
-      <p class="od-home-meta">
-        <time datetime="{{ today|date:'Y-m-d' }}">{{ today|date:"l, j M Y" }}</time>
-        <span class="od-home-status">Central flow active</span>
-      </p>
     </div>
     <div class="od-home-actions">
       <a href="{% url 'opd_patient_queue' %}" class="od-home-button od-home-primary">
@@ -44,37 +40,31 @@
       <div class="od-home-metric od-home-metric-visits">
         <span class="od-home-metric-label">Visits today</span>
         <strong class="od-home-metric-value">{{ counts.total|default:"0" }}</strong>
-        <span class="od-home-secondary">All OPD visits on record</span>
       </div>
 
       <a class="od-home-metric od-home-metric-assessment" href="{% url 'opd_assistant_dashboard' %}?status=Assessment">
         <span class="od-home-metric-label">Awaiting assessment <span class="od-home-metric-arrow" aria-hidden="true">↗</span></span>
         <strong class="od-home-metric-value">{{ counts.triage_allocation|default:"0" }}</strong>
-        <span class="od-home-secondary">At the OPD desk</span>
       </a>
 
       <a class="od-home-metric od-home-metric-doctor{% if counts.doctor_allocation %} is-warn{% endif %}" href="{% url 'opd_assistant_dashboard' %}?status=Doctor%20Allocation">
         <span class="od-home-metric-label">Needs doctor <span class="od-home-metric-arrow" aria-hidden="true">↗</span></span>
         <strong class="od-home-metric-value">{{ counts.doctor_allocation|default:"0" }}</strong>
-        <span class="od-home-secondary">Waiting for allocation</span>
       </a>
 
       <a class="od-home-metric od-home-metric-consult" href="{% url 'opd_assistant_dashboard' %}?status=With%20Doctor">
         <span class="od-home-metric-label">With doctors <span class="od-home-metric-arrow" aria-hidden="true">↗</span></span>
         <strong class="od-home-metric-value">{{ counts.with_doctors|default:"0" }}</strong>
-        <span class="od-home-secondary">In consultation</span>
       </a>
 
       <a class="od-home-metric od-home-metric-nurse" href="{% url 'nurse_queue' %}">
         <span class="od-home-metric-label">In assessment <span class="od-home-metric-arrow" aria-hidden="true">↗</span></span>
         <strong class="od-home-metric-value">{{ nurse_counts.queue|default:"0" }}</strong>
-        <span class="od-home-secondary">Vitals &amp; triage</span>
       </a>
 
       <a class="od-home-metric od-home-metric-payment" href="{% url 'opd_assistant_dashboard' %}?status=Awaiting%20Payment">
         <span class="od-home-metric-label">Payment pending <span class="od-home-metric-arrow" aria-hidden="true">↗</span></span>
         <strong class="od-home-metric-value">{{ counts.awaiting_payment|default:"0" }}</strong>
-        <span class="od-home-secondary">Collect at the counter</span>
       </a>
     </div>
 
@@ -188,7 +178,7 @@
             </thead>
             <tbody>
               {% for row in page_obj %}
-                <tr>
+                <tr class="od-row od-row-{{ row.status|slugify }}{% if row.alert == 'Emergency' %} od-row-emergency{% endif %}">
                   <th scope="row" class="od-cell-patient">
                     <a href="{% url 'patient_detail' row.patient.pk %}" class="od-home-patient">{{ row.patient.full_name }}</a>
                     {% if row.patient.is_demo %}<span class="od-alert">DEMO</span>{% endif %}

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Manrope:wght@800&amp;family=Nunito:wght@800&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261210-registration-clock-am-pm">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261215-sidebar-calendar-collapse">
   <link rel="stylesheet" href="{% static 'css/mindbloom.css' %}?v=20261102d">
   <link rel="stylesheet" href="{% static 'css/nurse_portal.css' %}?v=nursing-desk-5-shell">
   {% block page_styles %}{% endblock %}
@@ -556,6 +556,20 @@
     var railBtn = document.querySelector("[data-cal-rail]");
     var railDay = document.querySelector("[data-cal-rail-day]");
     var railMonth = document.querySelector("[data-cal-rail-month]");
+    var toggleBtn = root.querySelector("[data-cal-toggle]");
+    var COLLAPSE_KEY = "hms.rd.calendar.collapsed";
+    function setCollapsed(collapsed, persist) {
+      root.classList.toggle("is-collapsed", collapsed);
+      if (toggleBtn) {
+        var label = collapsed ? "Expand calendar" : "Collapse calendar";
+        toggleBtn.setAttribute("aria-expanded", String(!collapsed));
+        toggleBtn.setAttribute("aria-label", label);
+        toggleBtn.title = label;
+      }
+      if (persist) {
+        try { localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0"); } catch (e) {}
+      }
+    }
     var now = new Date();
     var view = new Date(now.getFullYear(), now.getMonth(), 1);
     var selected = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -602,6 +616,8 @@
         selected = new Date(parts[0], parts[1] - 1, parts[2]);
         view = new Date(parts[0], parts[1] - 1, 1);
         render();
+      } else if (event.target.closest("[data-cal-toggle]")) {
+        setCollapsed(!root.classList.contains("is-collapsed"), true);
       } else if (event.target.closest("[data-cal-prev]")) {
         view = new Date(view.getFullYear(), view.getMonth() - 1, 1);
         render();
@@ -628,6 +644,9 @@
         }
       });
     }
+    var storedCollapsed = false;
+    try { storedCollapsed = localStorage.getItem(COLLAPSE_KEY) === "1"; } catch (e) {}
+    setCollapsed(storedCollapsed, false);
     render();
   })();
 </script>

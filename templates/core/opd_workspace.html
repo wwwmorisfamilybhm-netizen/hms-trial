@@ -150,6 +150,7 @@
                 <div class="mb-q-info">
                   <div class="mb-q-patient">{{ row.patient.full_name }}</div>
                   <div class="mb-q-doc">{{ row.patient.uhid }} · {{ row.visit_number }}{% if row.doctor %} · Dr. {{ row.doctor.get_full_name|default:row.doctor.username }}{% endif %}</div>
+                  <div class="mb-q-doc">Waiting {{ row.patient.created_at|timesince }}{% if row.assessment and row.assessment.completed_at %} · Assessed {{ row.assessment.completed_at|timesince }} ago{% elif row.in_nurse_queue and row.nurse_ticket.sent_at %} · Assessment {{ row.nurse_ticket.sent_at|timesince }}{% endif %}</div>
                 </div>
               </div>
               <span class="mb-status-tag {{ row.status|slugify }}">{{ row.status }}</span>

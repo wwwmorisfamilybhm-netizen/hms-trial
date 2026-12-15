@@ -13,12 +13,9 @@
     --mb-pill-radius: 9999px;
   }
 
-  /* Canvas styling */
+  /* Canvas styling — inherits unified .container width & padding from style.css */
   .container {
-    max-width: 1520px;
-    padding: 20px 24px 60px;
     background: var(--mb-bg);
-    min-height: 100vh;
   }
 
   /* ── Greeting Header ── */
@@ -411,7 +408,7 @@
   /* ── Bento Grid Layout inside Modal ── */
   .mb-bento {
     display: grid;
-    grid-template-columns: minmax(0, 1.8fr) minmax(320px, 0.85fr);
+    grid-template-columns: minmax(0, 1fr) 380px;
     gap: 20px;
     align-items: start;
   }
@@ -1276,7 +1273,7 @@
   .mb-status-tag.completed { background: #f3f4f6; color: #374151; }
 
   /* Responsive breakpoints */
-  @media (max-width: 1080px) {
+  @media (max-width: 900px) {
     .mb-bento { grid-template-columns: 1fr; }
     .mb-hero-capsules { grid-template-columns: 1fr; }
     .mb-two-col { grid-template-columns: 1fr; }
@@ -1364,7 +1361,7 @@
   .db-card-list li:hover {
     background: #ece8fa !important;
   }
-  @media (max-width: 1080px) {
+  @media (max-width: 900px) {
     .db-board { grid-template-columns: repeat(2, 1fr) !important; }
     .db-card.queue { grid-column: auto !important; grid-row: auto !important; min-height: 240px !important; }
   }

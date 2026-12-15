@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block body_class %}dc-page dc-immersive{% endblock %}
+{% block body_class %}dc-page dc-immersive{% if selected_patient %} dc-has-visits{% endif %}{% endblock %}
 
 {% block title %}Doctor Consultation (OPD) — Cams HMS{% endblock %}
 
@@ -34,7 +34,7 @@
 {% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/doctor_consultation.css' %}?v=charge-rates">
+<link rel="stylesheet" href="{% static 'css/doctor_consultation.css' %}?v=visit-ribbon-v3">
 
 <style>
   /* ============================================================
@@ -1412,7 +1412,6 @@
         <div class="dc-progress-band" id="progressBand">In progress</div>
         <div class="dc-progress-guidance" id="progressGuidance">Record the clinical note and diagnosis to close the visit.</div>
         <div class="dc-progress-bar"><span id="progressBar" style="width: 0%"></span></div>
-        <button type="button" class="np-btn dc-past-visits-button" id="dcPastVisitsButton" aria-haspopup="dialog" aria-controls="dcPastVisitsDialog">Past visits ({{ completed_visits|length }})</button>
       </section>
 
       <section class="np-card dc-rail-card">
@@ -1480,33 +1479,72 @@
     </aside>
   </div>
 </div>
-<dialog class="dc-past-visits-dialog" id="dcPastVisitsDialog" aria-labelledby="dcPastVisitsTitle">
-  <div class="dc-past-visits-dialog-head">
-    <div>
-      <h2 id="dcPastVisitsTitle">Past visits for {{ patient_ctx.name }}</h2>
-      <p>Select a date to open that visit's clinical PDF.</p>
+<div class="dc-history-scrim" id="dcHistoryScrim" aria-hidden="true"></div>
+<aside class="dc-history-ribbon" id="dcHistoryRibbon" aria-label="Past visits">
+  <div class="dc-history-strip">
+    <button type="button" class="dc-history-toggle" id="dcHistoryToggle"
+            aria-controls="dcHistorySheet" aria-expanded="false"
+            aria-label="Open past visits" title="Open past visits">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    {% if completed_visits %}<span class="dc-history-count">{{ completed_visits|length }}</span>{% else %}<span class="dc-history-count is-empty" aria-hidden="true">0</span>{% endif %}
+    <div class="dc-history-dates">
+      {% for group in visit_history %}{% for visit in group.visits %}
+      <button type="button" class="dc-history-date" data-visit-target="dcVisit{{ visit.pk }}"
+              aria-label="Open visit from {{ group.date_label }} at {{ visit.time_label }}">
+        <span class="dc-history-date-day">{{ group.date|date:"d" }}</span>
+        <span class="dc-history-date-month">{{ group.date|date:"M" }}</span>
+      </button>
+      {% endfor %}{% endfor %}
+      {% if not visit_history %}<span class="dc-history-dates-empty" aria-hidden="true">—</span>{% endif %}
     </div>
-    <form method="dialog"><button type="submit" class="dc-past-visits-close" aria-label="Close past visits">×</button></form>
   </div>
-  <div class="dc-past-visits-panel">
-    {% if completed_visits %}
-    <ol class="dc-visit-timeline">
-      {% for visit in completed_visits %}
-      <li class="dc-visit-timeline-item">
-        <a href="{% url 'doctor_visit_pdf' visit.pk %}" target="_blank" rel="noopener" aria-label="Open clinical PDF for {{ visit.created_at|date:'d M Y, g:i A' }}">
-          <strong>{{ visit.created_at|date:"d M Y" }}</strong>
-          <span>{{ visit.created_at|date:"g:i A" }} · {{ visit.doctor.get_full_name|default:visit.doctor.username|default:"Doctor not recorded" }}</span>
-          <span>{{ visit.diagnosis_primary|default:"No diagnosis recorded" }}</span>
-          <small>Open clinical PDF →</small>
-        </a>
-      </li>
-      {% endfor %}
-    </ol>
-    {% else %}
-    <p class="dc-past-visits-empty">No completed visits for this patient yet.</p>
-    {% endif %}
+
+  <div class="dc-history-sheet" id="dcHistorySheet" role="dialog" aria-modal="true" aria-labelledby="dcHistoryTitle">
+    <div class="dc-history-head">
+      <div>
+        <h2 id="dcHistoryTitle">Past visits</h2>
+        <p>{{ patient_ctx.name }} · {{ completed_visits|length }} completed visit{{ completed_visits|length|pluralize }}</p>
+      </div>
+      <button type="button" class="dc-history-close" id="dcHistoryClose" aria-label="Close past visits">×</button>
+    </div>
+    <div class="dc-history-scroll" tabindex="0">
+      {% if visit_history %}
+      <ol class="dc-history-timeline">
+        {% for group in visit_history %}
+        <li class="dc-history-day">
+          <span class="dc-history-day-label">{{ group.date_label }}</span>
+          {% for visit in group.visits %}
+          <article class="dc-history-visit" id="dcVisit{{ visit.pk }}" tabindex="-1">
+            <header class="dc-history-visit-head">
+              <div><strong>{{ visit.time_label }}</strong> <span>{{ visit.doctor }}</span></div>
+              <span class="dc-history-token">{{ visit.token }}</span>
+            </header>
+            <p class="dc-history-type">{{ visit.type }}</p>
+            <dl class="dc-history-facts">
+              <div><dt>Diagnosis</dt><dd>{{ visit.primary }}{% if visit.icd %} <span class="dc-history-icd">ICD {{ visit.icd }}</span>{% endif %}</dd></div>
+              {% if visit.secondary %}<div><dt>Also</dt><dd>{{ visit.secondary|join:", " }}</dd></div>{% endif %}
+              {% if visit.follow_up %}<div><dt>Follow-up</dt><dd>{{ visit.follow_up }}</dd></div>{% endif %}
+            </dl>
+            {% if visit.clinical_note %}<section class="dc-history-section"><h4>Clinical note</h4><p>{{ visit.clinical_note|linebreaksbr }}</p></section>{% endif %}
+            {% if visit.exam %}<section class="dc-history-section"><h4>Examination</h4><ul class="dc-history-list">{% for item in visit.exam %}<li><span>{{ item.label }}</span>{{ item.value }}</li>{% endfor %}</ul></section>{% endif %}
+            {% if visit.plan %}<section class="dc-history-section"><h4>Treatment plan</h4><p>{{ visit.plan|linebreaksbr }}</p></section>{% endif %}
+            {% if visit.advice %}<section class="dc-history-section"><h4>Advice</h4><p>{{ visit.advice|linebreaksbr }}</p></section>{% endif %}
+            {% if visit.education %}<section class="dc-history-section"><h4>Patient education</h4><p>{{ visit.education|join:", " }}</p></section>{% endif %}
+            {% if visit.medicines %}<section class="dc-history-section"><h4>Prescription</h4><ul class="dc-history-list">{% for med in visit.medicines %}<li><strong>{{ med.name }}</strong><span>{{ med.regimen }}{% if med.quantity %} · Qty {{ med.quantity }}{% endif %}{% if med.instructions %} · {{ med.instructions }}{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+            {% if visit.orders %}<section class="dc-history-section"><h4>Investigations</h4><ul class="dc-history-list">{% for order in visit.orders %}<li><strong>{{ order.label }}</strong><span>{{ order.status }}{% if order.result %} · {{ order.result }}{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+            <a class="dc-history-pdf" href="{% url 'doctor_visit_pdf' visit.pk %}" target="_blank" rel="noopener">View PDF <span aria-hidden="true">↗</span></a>
+          </article>
+          {% endfor %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="dc-history-empty">No completed visits yet. Prior consultations will appear here after they are completed.</p>
+      {% endif %}
+    </div>
   </div>
-</dialog>
+</aside>
 {% endif %}
 
 <!-- ── Toast ── -->
@@ -1526,12 +1564,94 @@
 {% if selected_patient %}
 <script src="{% static 'js/doctor_consultation.js' %}?v=reports-step"></script>
 <script>
+/* ── Visit ribbon — collapsible past-visits overlay ── */
 (function () {
-  var button = document.getElementById('dcPastVisitsButton');
-  var dialog = document.getElementById('dcPastVisitsDialog');
-  if (!button || !dialog) return;
-  button.addEventListener('click', function () { dialog.showModal(); });
-  dialog.addEventListener('close', function () { button.focus({ preventScroll: true }); });
+  var toggle = document.getElementById('dcHistoryToggle');
+  var ribbon = document.getElementById('dcHistoryRibbon');
+  var sheet = document.getElementById('dcHistorySheet');
+  var closeBtn = document.getElementById('dcHistoryClose');
+  var scrim = document.getElementById('dcHistoryScrim');
+  if (!toggle || !ribbon || !sheet || !closeBtn || !scrim) return;
+
+  var highlightTimer = null;
+
+  function isOpen() {
+    return document.body.classList.contains('dc-history-open');
+  }
+
+  function setToggleLabel(isOpenNow) {
+    var label = isOpenNow ? 'Close past visits' : 'Open past visits';
+    toggle.setAttribute('aria-expanded', isOpenNow ? 'true' : 'false');
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+  }
+
+  function openRibbon() {
+    document.body.classList.add('dc-history-open');
+    setToggleLabel(true);
+    closeBtn.focus({ preventScroll: true });
+  }
+
+  function closeRibbon() {
+    var hadFocus = sheet.contains(document.activeElement);
+    document.body.classList.remove('dc-history-open');
+    setToggleLabel(false);
+    if (hadFocus) toggle.focus({ preventScroll: true });
+  }
+
+  function focusableItems() {
+    var nodes = sheet.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    return Array.prototype.slice.call(nodes);
+  }
+
+  toggle.addEventListener('click', function () {
+    if (isOpen()) closeRibbon();
+    else openRibbon();
+  });
+
+  closeBtn.addEventListener('click', closeRibbon);
+  scrim.addEventListener('click', closeRibbon);
+
+  document.addEventListener('keydown', function (e) {
+    if (!isOpen()) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeRibbon();
+      return;
+    }
+    if (e.key === 'Tab') {
+      var items = focusableItems();
+      if (!items.length) return;
+      var first = items[0];
+      var last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
+  /* Date chips jump to a visit inside the sheet */
+  ribbon.addEventListener('click', function (e) {
+    var chip = e.target.closest ? e.target.closest('.dc-history-date') : null;
+    if (!chip) return;
+    var visit = document.getElementById(chip.getAttribute('data-visit-target'));
+    if (!visit) return;
+    if (!isOpen()) openRibbon();
+    visit.scrollIntoView({ block: 'center' });
+    visit.focus({ preventScroll: true });
+    var previous = sheet.querySelector('.dc-history-visit.is-target');
+    if (previous) previous.classList.remove('is-target');
+    visit.classList.add('is-target');
+    if (highlightTimer) clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(function () {
+      visit.classList.remove('is-target');
+      highlightTimer = null;
+    }, 1600);
+  });
 })();
 </script>
 {% endif %}

@@ -143,3 +143,17 @@
     height: 28px;
   }
 }
+
+/* At intermediate widths keep header action columns from shrinking below
+   readable label widths (e.g. "Emergency Fast Track"). */
+@media (max-width: 980px) {
+  .rd-head-actions {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  }
+  .rd-glass-action {
+    gap: 6px;
+    padding: 5px 10px;
+    min-height: 48px;
+  }
+  .rd-glass-icon { width: 29px; height: 29px; }
+}

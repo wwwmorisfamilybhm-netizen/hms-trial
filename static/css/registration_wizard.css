@@ -36,27 +36,56 @@
   overflow: visible;
 }
 .rw-dialog::backdrop {
-  background: rgba(17, 18, 26, 0.62);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(17, 18, 26, 0.46);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
 }
+
+/* ── Glass shell ──────────────────────────────────────────────────────────
+   Frosted pane: a translucent tinted pane over the blurred page, a soft
+   specular wash from the top-left corner and thin light rings so the edge
+   reads as glass rather than a flat card. */
 .rw-shell {
+  position: relative;
   display: flex;
   flex-direction: column;
   max-height: 92vh;
-  background: var(--rw-bg);
+  background:
+    radial-gradient(130% 95% at 12% -18%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.34) 44%, rgba(255, 255, 255, 0) 72%),
+    linear-gradient(158deg, rgba(250, 249, 255, 0.82) 0%, rgba(239, 237, 250, 0.66) 52%, rgba(231, 228, 245, 0.6) 100%);
   border-radius: 30px;
   overflow: hidden;
-  box-shadow: 0 34px 90px rgba(12, 12, 20, 0.35), 0 0 0 1px rgba(155, 135, 248, 0.22);
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  backdrop-filter: blur(28px) saturate(165%);
+  box-shadow:
+    0 34px 90px rgba(12, 12, 20, 0.34),
+    0 2px 8px rgba(12, 12, 20, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0 rgba(112, 100, 165, 0.14);
 }
+.rw-shell::before {
+  /* Faint sheen streak across the top of the pane. */
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 120px;
+  border-radius: 30px 30px 0 0;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 55%);
+  pointer-events: none;
+  z-index: 0;
+}
+.rw-shell > * { position: relative; z-index: 1; }
 .rw-header {
   display: flex;
   align-items: center;
   gap: 18px;
   padding: 15px 22px;
-  background: rgba(255, 255, 255, 0.86);
-  border-bottom: 1px solid var(--rw-line);
-  backdrop-filter: blur(12px);
+  background: rgba(255, 255, 255, 0.52);
+  border-bottom: 1px solid rgba(231, 229, 242, 0.75);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
   flex-wrap: wrap;
 }
 .rw-header-brand {
@@ -241,11 +270,14 @@
 .rw-main, .rw-rail { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
 .rw-card {
-  background: var(--rw-card);
-  border: 1px solid var(--rw-line);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.56));
+  border: 1px solid rgba(255, 255, 255, 0.85);
   border-radius: 17px;
   padding: 14px 16px;
-  box-shadow: 0 4px 18px rgba(61, 48, 110, 0.035);
+  box-shadow:
+    0 0 0 1px rgba(120, 108, 175, 0.08),
+    0 14px 30px -24px rgba(61, 48, 110, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 .rw-card-head {
   display: flex;
@@ -305,7 +337,7 @@
   padding: 7px 9px;
   border: 1px solid #dedbea;
   border-radius: 9px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.72);
   color: var(--rw-ink);
   font: inherit;
   font-size: 12.5px;
@@ -418,7 +450,7 @@
   gap: 8px;
   padding: 9px 11px;
   border-radius: 10px;
-  background: var(--rw-lav-soft);
+  background: rgba(241, 239, 252, 0.72);
   border: 1px solid #e3def8;
   cursor: pointer;
   font-size: 11.5px;
@@ -435,7 +467,7 @@
   height: 104px;
   border-radius: 14px;
   border: 2px dashed #d8d4e7;
-  background: #fbfaff;
+  background: rgba(251, 250, 255, 0.6);
   overflow: hidden;
   flex: none;
   display: grid;
@@ -569,9 +601,11 @@
   flex-wrap: wrap;
   margin: 16px -22px 0;
   padding: 13px 22px;
-  background: rgba(255, 255, 255, 0.94);
-  border-top: 1px solid var(--rw-line);
-  backdrop-filter: blur(12px);
+  background: rgba(255, 255, 255, 0.58);
+  border-top: 1px solid rgba(231, 229, 242, 0.75);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 .rw-footer-note { display: flex; flex-direction: column; gap: 2px; min-width: 200px; }
 .rw-footer-note > span:last-child { color: #8b879b; font-size: 10px; line-height: 1.35; }
@@ -647,7 +681,7 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: #f7f5fd;
+  background: rgba(247, 245, 253, 0.7);
   border: 1px solid #e3def7;
 }
 .rw-selected-icon {
@@ -670,7 +704,7 @@
 .rw-inline-note {
   border-radius: 12px;
   padding: 10px 12px;
-  background: #f1effc;
+  background: rgba(241, 239, 252, 0.72);
   color: #6b667c;
   font-size: 10.5px;
   line-height: 1.45;
@@ -703,11 +737,14 @@
 /* ── Token board ────────────────────────────────────────────────────────── */
 .rw-token-rail { position: sticky; top: 0; }
 .rw-board {
-  background: #fff;
-  border: 1px solid var(--rw-line);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.55));
+  border: 1px solid rgba(255, 255, 255, 0.82);
   border-radius: 17px;
   overflow: hidden;
-  box-shadow: 0 6px 22px rgba(61, 48, 110, 0.05);
+  box-shadow:
+    0 0 0 1px rgba(120, 108, 175, 0.08),
+    0 16px 34px -26px rgba(61, 48, 110, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 .rw-board-head {
   display: flex;
@@ -737,7 +774,7 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background: #f7f5fd;
+  background: rgba(247, 245, 253, 0.86);
   color: #77728a;
   font-size: 8.5px;
   font-weight: 850;
@@ -1059,4 +1096,29 @@
   .rw-span-2, .rw-span-4 { grid-column: span 1; }
   .rw-age-group { flex-wrap: wrap; }
   .rw-age-group > span { min-width: 30%; }
+}
+
+/* ── Transparency fallbacks ─────────────────────────────────────────────── */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .rw-shell {
+    background:
+      radial-gradient(130% 95% at 12% -18%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 70%),
+      #f4f3fb;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .rw-shell,
+  .rw-dialog::backdrop {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .rw-shell {
+    background:
+      radial-gradient(130% 95% at 12% -18%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 70%),
+      #f4f3fb;
+  }
+  .rw-dialog::backdrop { background: rgba(17, 18, 26, 0.72); }
+  .rw-header { background: #fff; }
+  .rw-card, .rw-board { background: #fff; }
+  .rw-step-footer { background: #fff; }
 }

@@ -20,9 +20,7 @@ html:has(body.apt-liquid) {
 }
 
 body.apt-liquid .container {
-  max-width: 1520px;
   background: transparent;
-  padding: 22px 26px 64px;
 }
 
 /* ── Page shell + aurora ─────────────────────────────────────── */

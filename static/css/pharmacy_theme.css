@@ -41,11 +41,9 @@
   color: var(--pt-ink);
 }
 
-/* Full-width workspace: no fixed caps, so wide screens get used. */
+/* Unified container width inherited from style.css */
 .pharmacy-page .container {
-  max-width: none;
   width: 100%;
-  padding: 22px clamp(18px, 2.2vw, 36px) 48px;
 }
 
 /* Cards */
@@ -54,7 +52,7 @@
   border-radius: 26px;
   background: var(--pt-card);
   box-shadow: 0 1px 0 rgba(31, 27, 46, .03), 0 10px 30px -22px rgba(59, 42, 110, .28);
-  padding: clamp(18px, 1.9vw, 26px);
+  padding: 22px;
 }
 .pharmacy-page .ph-panel-head h2 { font-size: 1.16rem; font-weight: 720; color: var(--pt-ink); }
 .pharmacy-page .ph-panel-head a { color: var(--pt-plum-2); font-weight: 650; }
@@ -64,7 +62,7 @@
 /* Hero banner */
 .pharmacy-page .ph-hero {
   border-radius: 32px;
-  padding: clamp(24px, 3vw, 40px);
+  padding: 30px;
   color: var(--pt-ink);
   background: linear-gradient(135deg, #f0eefb 0%, #f4f3fb 55%, #e6f5ec 100%);
   box-shadow: none;

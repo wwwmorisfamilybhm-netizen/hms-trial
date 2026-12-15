@@ -8,7 +8,6 @@
 
 .doctor-queue-glass .container {
   background: transparent;
-  padding-inline: clamp(14px, 2vw, 28px);
 }
 
 .cb-app {
@@ -48,7 +47,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 18px;
-  padding: clamp(17px, 2.5vw, 29px);
+  padding: 24px;
   border-radius: 27px;
   background:
     radial-gradient(ellipse at 100% 0%, rgba(209, 189, 255, .76), transparent 64%),
@@ -64,7 +63,7 @@
 
 .cb-title {
   margin: 0;
-  font: 800 clamp(1.8rem, 3vw, 2.5rem)/1.06 Manrope, Inter, sans-serif;
+  font: 800 32px/1.06 Manrope, Inter, sans-serif;
   letter-spacing: -.045em;
 }
 

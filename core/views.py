@@ -38,6 +38,7 @@ from .registration import (
     find_potential_duplicates,
     register_new_patient,
 )
+from .visit_history import build_visit_history
 
 
 def home(request):
@@ -5361,7 +5362,7 @@ def doctor_consultation(request):
         completed_visits = list(
             ConsultationSession.objects.filter(
                 patient=patient, status=ConsultationSession.Status.COMPLETED
-            ).select_related("doctor").order_by("-created_at", "-pk")
+            ).select_related("doctor").prefetch_related("prescriptions", "orders").order_by("-created_at", "-pk")
         )
 
         # Parse patient allergies
@@ -5632,6 +5633,7 @@ def doctor_consultation(request):
         "patient_ctx": patient_ctx,
         "last_visit": last_visit,
         "completed_visits": completed_visits,
+        "visit_history": build_visit_history(completed_visits),
         "assessment": initial_assessment_data,
         "consultation": consultation,
         "prescriptions": prescriptions,

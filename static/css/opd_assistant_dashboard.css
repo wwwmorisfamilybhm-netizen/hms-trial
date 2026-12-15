@@ -6,8 +6,6 @@
    ───────────────────────────────────────────────────────────── */
 
 .opd-dashboard .main > .container {
-  max-width: 1520px;
-  padding: clamp(16px, 2.1vw, 32px) clamp(14px, 2vw, 30px) 48px;
   background: var(--mb-bg);
 }
 
@@ -54,7 +52,7 @@
 
 .od-home h1 {
   font-family: Manrope, Inter, sans-serif;
-  font-size: clamp(26px, 4cqi, 34px);
+  font-size: 30px;
   font-weight: 800;
   letter-spacing: -.045em;
   line-height: 1.15;
@@ -66,35 +64,6 @@
   font-weight: 750;
   letter-spacing: -.02em;
   line-height: 1.3;
-}
-
-.od-home-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  margin: 7px 0 0;
-  color: var(--od-muted);
-  font-size: 13px;
-}
-
-.od-home-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 9px;
-  border: 1px solid var(--od-chip-line);
-  border-radius: var(--od-pill);
-  background: var(--od-chip);
-  color: var(--od-muted);
-}
-
-.od-home-status::before {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--od-dot-ok);
-  content: "";
 }
 
 .od-home-actions {
@@ -264,7 +233,7 @@
 
 .od-home-metric-value {
   color: var(--ink);
-  font-size: clamp(22px, 2.6cqi, 30px);
+  font-size: 26px;
   font-weight: 780;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.04em;
@@ -324,7 +293,7 @@
 
 .od-home-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, .4fr);
+  grid-template-columns: minmax(0, 1fr) 320px;
   align-items: start;
   gap: 16px;
 }
@@ -1167,11 +1136,8 @@
 
 /* ── Responsive ── */
 
-@container (max-width: 1180px) {
+@container (max-width: 860px) {
   .od-home-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-
-@container (max-width: 1000px) {
   .od-home-workspace { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -1207,4 +1173,401 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
+
+/* ═════════════════════════════════════════════════════════════
+   Glassy finish
+   A translucent "liquid glass" layer over the flat dashboard:
+   an ambient colour wash behind the content so the blur has
+   something to refract, frosted panels with a rim light, glass
+   pills for controls, and a pointer-tracked specular highlight
+   on the metric tiles (driven by pointer_feedback.js).
+   Everything hangs off .opd-dashboard / .od-home.
+   ═════════════════════════════════════════════════════════════ */
+
+/* ── Ambient canvas: soft blobs behind the glass ───────────── */
+
+.opd-dashboard .main > .container {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+}
+
+.opd-dashboard .main > .container::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  content: "";
+  background:
+    radial-gradient(760px 520px at 6% 2%, rgba(155, 135, 248, .24), transparent 64%),
+    radial-gradient(640px 440px at 96% 10%, rgba(212, 241, 80, .22), transparent 62%),
+    radial-gradient(860px 560px at 74% 92%, rgba(155, 135, 248, .16), transparent 70%),
+    linear-gradient(180deg, #f7f6fd 0%, #f4f3fb 46%, #f1f4ec 100%);
+}
+
+/* ── Glass tokens ──────────────────────────────────────────── */
+
+.od-home {
+  --od-surface: rgba(255, 255, 255, .56);
+  --od-chip: rgba(255, 255, 255, .38);
+  --od-chip-line: rgba(120, 108, 170, .16);
+  --od-soft: rgba(241, 239, 252, .62);
+  --od-line: rgba(120, 108, 170, .18);
+  --od-glass-blur: 22px;
+  --od-glass-rim: inset 0 1px 0 rgba(255, 255, 255, .92);
+  --od-shadow: 0 24px 52px -30px rgba(63, 48, 118, .45);
+}
+
+/* ── Panels ────────────────────────────────────────────────── */
+
+.od-home-panel {
+  border-color: rgba(255, 255, 255, .72);
+  background: linear-gradient(152deg, rgba(255, 255, 255, .80), rgba(255, 255, 255, .48));
+  -webkit-backdrop-filter: blur(var(--od-glass-blur)) saturate(170%);
+  backdrop-filter: blur(var(--od-glass-blur)) saturate(170%);
+  box-shadow:
+    var(--od-glass-rim),
+    var(--od-shadow),
+    0 2px 8px rgba(63, 48, 118, .05);
+}
+
+.od-home-overview {
+  border-color: rgba(255, 255, 255, .78);
+  background:
+    linear-gradient(
+      150deg,
+      rgba(240, 236, 253, .82) 0%,
+      rgba(255, 255, 255, .52) 48%,
+      rgba(238, 247, 216, .46) 100%
+    );
+  -webkit-backdrop-filter: blur(var(--od-glass-blur)) saturate(170%);
+  backdrop-filter: blur(var(--od-glass-blur)) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 20px 46px -32px rgba(90, 70, 150, .45);
+}
+
+/* ── Metric tiles: glass cards with a specular highlight ───── */
+
+.od-home-metric {
+  position: relative;
+  isolation: isolate;
+  border-color: rgba(255, 255, 255, .78);
+  background: linear-gradient(160deg, rgba(255, 255, 255, .86), rgba(255, 255, 255, .58));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .96),
+    0 12px 24px -20px rgba(63, 48, 118, .42);
+}
+
+.od-home-metric > * {
+  position: relative;
+  z-index: 1;
+}
+
+.od-home-metric::after {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  content: "";
+  opacity: 0;
+  background: radial-gradient(
+    280px circle at var(--rd-pointer-x, 50%) var(--rd-pointer-y, 0%),
+    rgba(255, 255, 255, .9),
+    rgba(178, 162, 246, .22) 44%,
+    rgba(155, 135, 248, .06) 62%,
+    transparent 76%
+  );
+  transition: opacity 260ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .od-home-metric:hover {
+    border-color: rgba(255, 255, 255, .98);
+    background: linear-gradient(160deg, rgba(255, 255, 255, .78), rgba(255, 255, 255, .46));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .98),
+      0 16px 28px -20px rgba(63, 48, 118, .5);
+  }
+
+  .od-home-metric:hover::after { opacity: 1; }
+}
+
+/* ── Controls: frosted pills ───────────────────────────────── */
+
+.od-home-button,
+.od-home-table .od-action,
+.od-service-tile {
+  background-color: rgba(255, 255, 255, .62);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+
+.od-home-link,
+.od-status-tag,
+.od-roster-count,
+.od-alert {
+  background-color: rgba(255, 255, 255, .62);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+
+.od-home-button { border-color: rgba(255, 255, 255, .8); }
+
+.od-home-primary,
+.od-home-primary.is-quiet:hover {
+  border-color: rgba(255, 255, 255, .55);
+  background: linear-gradient(150deg, rgba(224, 248, 133, .96), rgba(200, 231, 66, .88));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .75),
+    0 10px 22px -14px rgba(150, 180, 30, .55);
+}
+
+.od-home-primary.is-quiet {
+  border-color: rgba(255, 255, 255, .8);
+  background-color: rgba(255, 255, 255, .62);
+  background-image: none;
+}
+
+.od-home-soft { background-color: rgba(241, 239, 252, .72); }
+
+.od-home-ghost { background-color: rgba(255, 255, 255, .42); }
+
+.od-service-count {
+  background: rgba(255, 255, 255, .55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8);
+}
+
+.od-home-metric-arrow {
+  background: rgba(255, 255, 255, .68);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+
+.od-avatar,
+.od-chevron {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+
+/* ── Filter toolbar and inputs ─────────────────────────────── */
+
+.od-home-filters {
+  border-top-color: rgba(255, 255, 255, .6);
+  background: rgba(255, 255, 255, .22);
+}
+
+.od-filter-search input,
+.od-home-filters select,
+.od-assign-form :is(select, input) {
+  border-color: rgba(255, 255, 255, .9);
+  background-color: rgba(255, 255, 255, .78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 2px 6px rgba(63, 48, 118, .06);
+}
+
+.od-home-filters :is(input, select):focus {
+  border-color: rgba(122, 104, 214, .55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 0 0 3px rgba(155, 135, 248, .18);
+}
+
+/* ── Register table ────────────────────────────────────────── */
+
+.od-home-table thead th {
+  border-bottom: 1px solid rgba(255, 255, 255, .55);
+  background: rgba(255, 255, 255, .42);
+}
+
+.od-home-table tbody :is(th, td) {
+  border-top-color: rgba(120, 108, 170, .12);
+}
+
+.od-status-tag { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .75); }
+
+.od-pager {
+  border-top-color: rgba(255, 255, 255, .6);
+  background: rgba(255, 255, 255, .3);
+}
+
+/* Status tints — a light wash per workflow stage so the register
+   can be scanned without reading every tag. The tag dot and text
+   keep carrying the precise state; the row tint is only a cue. */
+
+.od-home-table tbody tr.od-row {
+  background-color: var(--od-row-tint, transparent);
+}
+
+.od-row-assessment,
+.od-row-waiting,
+.od-row-doctor-allocation,
+.od-row-awaiting-payment {
+  --od-row-tint: rgba(245, 158, 11, .085);
+  --od-row-tint-hover: rgba(245, 158, 11, .16);
+}
+
+.od-row-doctor-assigned,
+.od-row-with-doctor,
+.od-row-investigations,
+.od-row-procedures,
+.od-row-pharmacy {
+  --od-row-tint: rgba(139, 127, 212, .085);
+  --od-row-tint-hover: rgba(139, 127, 212, .16);
+}
+
+.od-row-review-required,
+.od-row-emergency {
+  --od-row-tint: rgba(220, 38, 38, .06);
+  --od-row-tint-hover: rgba(220, 38, 38, .12);
+}
+
+.od-row-completed {
+  --od-row-tint: rgba(47, 125, 79, .06);
+  --od-row-tint-hover: rgba(47, 125, 79, .12);
+}
+
+.od-row-cancelled {
+  --od-row-tint: rgba(113, 113, 122, .055);
+  --od-row-tint-hover: rgba(113, 113, 122, .1);
+}
+
+.od-home-table tbody tr.od-row > :first-child {
+  box-shadow: inset 3px 0 var(--od-row-edge, transparent);
+}
+
+.od-row-assessment,
+.od-row-waiting,
+.od-row-doctor-allocation,
+.od-row-awaiting-payment { --od-row-edge: rgba(245, 158, 11, .55); }
+
+.od-row-doctor-assigned,
+.od-row-with-doctor,
+.od-row-investigations,
+.od-row-procedures,
+.od-row-pharmacy { --od-row-edge: rgba(139, 127, 212, .55); }
+
+.od-row-review-required,
+.od-row-emergency { --od-row-edge: rgba(220, 38, 38, .5); }
+
+.od-row-completed { --od-row-edge: rgba(47, 125, 79, .45); }
+
+.od-row-cancelled { --od-row-edge: rgba(113, 113, 122, .4); }
+
+@media (hover: hover) and (pointer: fine) {
+  .od-home-table tbody tr.od-row:hover {
+    background-color: var(--od-row-tint-hover, rgba(255, 255, 255, .55));
+  }
+
+  .od-home-table tbody tr.od-row:hover > :first-child {
+    box-shadow: inset 3px 0 var(--od-row-edge, var(--od-line));
+  }
+}
+
+/* ── Rail: dark glass queue card ───────────────────────────── */
+
+.od-queue-card {
+  position: relative;
+  isolation: isolate;
+  border-color: rgba(255, 255, 255, .16);
+  background: linear-gradient(155deg, rgba(44, 48, 59, .96), rgba(26, 29, 36, .9));
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  backdrop-filter: blur(26px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .2),
+    0 28px 56px -30px rgba(24, 20, 48, .68);
+}
+
+.od-queue-card::before {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  content: "";
+  background:
+    radial-gradient(320px 170px at 8% -14%, rgba(212, 241, 80, .16), transparent 70%),
+    radial-gradient(280px 160px at 104% 4%, rgba(155, 135, 248, .34), transparent 72%);
+}
+
+.od-queue-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.od-queue-row {
+  background: rgba(255, 255, 255, .08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+
+.od-queue-row.is-active {
+  background: linear-gradient(140deg, rgba(124, 106, 216, .96), rgba(99, 82, 181, .9));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .24),
+    0 8px 18px -12px rgba(20, 12, 50, .8);
+}
+
+.od-queue-badge,
+.od-queue-action {
+  background: rgba(255, 255, 255, .14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+}
+
+.od-queue-open {
+  background: rgba(255, 255, 255, .92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .9),
+    0 8px 18px -12px rgba(20, 12, 50, .7);
+}
+
+/* ── Activity strip ────────────────────────────────────────── */
+
+.od-activity summary {
+  background-color: rgba(255, 255, 255, .34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55);
+}
+
+.od-chart-track { background: rgba(120, 108, 170, .14); }
+
+/* ── Fallbacks ─────────────────────────────────────────────── */
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .od-home {
+    --od-surface: #fefeff;
+    --od-chip: #f4f3f7;
+    --od-soft: #f1effc;
+  }
+
+  .od-home-panel,
+  .od-home-metric,
+  .od-home-button,
+  .od-service-tile,
+  .od-action {
+    background-color: #fefeff;
+    background-image: none;
+  }
+
+  .od-home-overview { background: #f1effc; }
+
+  .od-queue-card { background: var(--od-dark); }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .od-home {
+    --od-surface: #fefeff;
+    --od-chip: #f4f3f7;
+    --od-soft: #f1effc;
+  }
+
+  .od-home-panel,
+  .od-home-metric {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .od-home-panel { background: #fefeff; }
+  .od-home-overview { background: #f1effc; }
+  .od-home-metric { background: rgba(255, 255, 255, .96); }
+  .od-queue-card { background: var(--od-dark); }
 }
