@@ -55,6 +55,17 @@
 
 <div class="np-bento">
   <div class="np-col">
+    <section class="np-card" style="border:1px solid #b8c7a3;">
+      <div class="np-card-head">
+        <h2 class="np-card-title"><span class="np-dot" style="background:#78a100"></span>Clinical Lab Master</h2>
+        <span class="np-card-sub">Laboratory test templates</span>
+      </div>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+        <p style="margin:0; color:var(--np-muted); font-size:13px;">Add or edit test codes, units, reference values, alerts and specimen settings.</p>
+        <a href="{% url 'lab_master' %}" class="np-btn primary" style="white-space:nowrap;">Open Lab Master →</a>
+      </div>
+    </section>
+
     <section class="np-card" id="department-workload">
       <div class="np-card-head">
         <h2 class="np-card-title"><span class="np-dot"></span>Department workload</h2>
@@ -146,9 +157,7 @@
       <div class="svc-tools">
         <a href="{% url 'service_completed_today' %}" class="np-btn" style="justify-content:center;">✔ Completed today sign-off</a>
         <a href="{% url 'service_reports' %}" class="np-btn" style="justify-content:center;">▤ Service reports</a>
-        {% if is_admin %}
-          <a href="{% url 'service_setup' %}" class="np-btn" style="justify-content:center;">⚙ Service catalogue &amp; routing{% if unassigned_count %} · {{ unassigned_count }} awaiting{% endif %}</a>
-        {% endif %}
+        <a href="{% url 'lab_master' %}" class="np-btn" style="justify-content:center;">Clinical Lab Master</a>
       </div>
     </section>
 

@@ -182,18 +182,18 @@
   /* ───────────────────── Steps ───────────────────── */
   const tabs = $$(".dc-tabs .ia-tab");
   const panels = $$(".ia-panel[data-panel]");
-  const STEP_ORDER = ["assessment", "examination", "diagnosis", "orders", "prescription", "advice"];
+  const stepOrder = tabs.map(function (tab) { return tab.dataset.tab; });
 
   function updateStepFooters() {
     const current = $(".dc-tabs .ia-tab.active");
-    const currentIndex = current ? STEP_ORDER.indexOf(current.dataset.tab) : 0;
+    const currentIndex = current ? stepOrder.indexOf(current.dataset.tab) : 0;
     $$(".dc-step-footer").forEach(function (footer) {
       const panel = footer.closest(".ia-panel");
-      const panelIndex = panel ? STEP_ORDER.indexOf(panel.dataset.panel) : 0;
+      const panelIndex = panel ? stepOrder.indexOf(panel.dataset.panel) : 0;
       const prev = footer.querySelector("[data-step-prev]");
       const next = footer.querySelector("[data-step-next]");
       if (prev) { prev.hidden = panelIndex <= 0; }
-      if (next) { next.hidden = panelIndex >= STEP_ORDER.length - 1; }
+      if (next) { next.hidden = panelIndex >= stepOrder.length - 1; }
     });
     // Keep the active step visible when the pill bar scrolls horizontally.
     const activeTab = tabs[currentIndex];
@@ -226,9 +226,9 @@
 
   function stepBy(offset) {
     const current = $(".dc-tabs .ia-tab.active");
-    const index = current ? STEP_ORDER.indexOf(current.dataset.tab) : 0;
+    const index = current ? stepOrder.indexOf(current.dataset.tab) : 0;
     const next = index + offset;
-    if (next >= 0 && next < STEP_ORDER.length) { goToStep(STEP_ORDER[next]); }
+    if (next >= 0 && next < stepOrder.length) { goToStep(stepOrder[next]); }
   }
 
   tabs.forEach(function (tab) {

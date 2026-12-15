@@ -152,6 +152,25 @@
                   </label>
                 </div>
                 {% if selected.operational_details.collected_at %}<p class="ops-muted">Sample collected {{ selected.operational_details.collected_at|slice:":16" }}</p>{% endif %}
+                {% if selected.service_definition.lab_template %}
+                  <div class="svc-field-grid">
+                    <label class="ops-field">Test value
+                      <input name="lab_result_value" value="{{ selected.operational_details.lab_result_value|default:'' }}" placeholder="{{ selected.service_definition.lab_template.reference_value|default:'Enter result' }}">
+                    </label>
+                    <label class="ops-field">Unit
+                      <input value="{{ selected.service_definition.lab_template.unit|default:'—' }}" disabled>
+                    </label>
+                    <label class="ops-field">Reference value
+                      <input value="{{ selected.service_definition.lab_template.reference_value|default:'—' }}" disabled>
+                    </label>
+                    <label class="ops-field">Specimen
+                      <input value="{{ selected.service_definition.lab_template.specimen|default:'—' }}" disabled>
+                    </label>
+                  </div>
+                  {% if selected.service_definition.lab_template.abnormal_low or selected.service_definition.lab_template.abnormal_high %}
+                    <p class="ops-muted">Abnormal range: {{ selected.service_definition.lab_template.abnormal_low|default:'—' }} / {{ selected.service_definition.lab_template.abnormal_high|default:'—' }}</p>
+                  {% endif %}
+                {% endif %}
                 <label class="svc-check">
                   <input type="checkbox" name="critical_flag" {% if selected.operational_details.critical_flag %}checked{% endif %}>
                   <span><strong>Critical result</strong><small>Alert the requesting doctor immediately. This order stays at the top of their reports view.</small></span>

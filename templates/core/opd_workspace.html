@@ -8,7 +8,6 @@
   <div>
     <div class="mb-welcome">OPD Management{% if today %} · {{ today|date:"l, j F" }}{% endif %}</div>
     <h1 class="mb-desk-name">{{ page_title }}</h1>
-    <p class="page-sub" style="margin:6px 0 0; color:var(--mb-text-muted); font-size:13px;">Select a visit to review its current location, alerts, orders, and activity.</p>
   </div>
   <div class="mb-header-tools">
     <a href="{% if request.session.designation == 'admin' %}{% url 'admin_dashboard' %}{% else %}{% url 'opd_assistant_dashboard' %}{% endif %}" class="mb-btn-action ghost">Back to dashboard</a>

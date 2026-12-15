@@ -1,0 +1,34 @@
+{% comment %}
+Report-parameter rows for one test. Rendered inline by lab_master.html and
+re-rendered from the JSON response after add / reorder / delete.
+{% endcomment %}
+{% for sub in subtests %}
+<tr class="lm-param" data-sub-id="{{ sub.id }}">
+  <td class="lm-idx">{{ forloop.counter }}<input type="hidden" name="sub_id" value="{{ sub.id }}"></td>
+  <td><input name="sub_name" value="{{ sub.name }}" aria-label="Sub test name" autocomplete="off"></td>
+  <td><input name="sub_code" value="{{ sub.code }}" aria-label="Sub test code" autocomplete="off"></td>
+  <td><input name="sub_unit" value="{{ sub.unit }}" aria-label="Unit" autocomplete="off"></td>
+  <td><input name="sub_reference_value" value="{{ sub.reference_value }}" aria-label="Reference value" autocomplete="off"></td>
+  <td><input name="sub_abnormal_low" value="{{ sub.abnormal_low }}" aria-label="Abnormal low" autocomplete="off" inputmode="decimal"></td>
+  <td><input name="sub_abnormal_high" value="{{ sub.abnormal_high }}" aria-label="Abnormal high" autocomplete="off" inputmode="decimal"></td>
+  <td class="lm-param-actions">
+    <span class="lm-row-state" data-lm-state aria-live="polite"></span>
+    <button class="lm-icon" type="button" data-sub="up" title="Move up" aria-label="Move {{ sub.name }} up">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg>
+    </button>
+    <button class="lm-icon" type="button" data-sub="down" title="Move down" aria-label="Move {{ sub.name }} down">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg>
+    </button>
+    <button class="lm-icon danger" type="button" data-sub="delete" title="Delete {{ sub.name }}" aria-label="Delete {{ sub.name }}" data-lm-label="Delete">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+    </button>
+  </td>
+</tr>
+{% empty %}
+<tr class="lm-param-empty">
+  <td colspan="8">
+    <strong>No parameters yet.</strong>
+    Add the first one in the row below — these become the result fields lab staff fill in at the workstation.
+  </td>
+</tr>
+{% endfor %}

@@ -10,7 +10,7 @@
         <span style="color:#16a34a;">●</span> PATIENT REGISTERED SUCCESSFULLY
       </div>
       <h1 style="margin:0 0 4px 0;">Patient Registration Card</h1>
-      <p class="page-sub" style="margin:0;">Print-ready cute card format for registration desk counter · UHID #{{ patient.uhid|default:patient.id }}</p>
+      <p class="page-sub" style="margin:0;">Print-ready registration card for the registration desk counter · UHID #{{ patient.uhid|default:patient.id }}</p>
     </div>
     <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
       <button type="button" onclick="window.print()" class="btn" style="background:var(--lime); color:var(--ink); font-weight:800; padding:12px 26px; border-radius:14px; font-size:14px; display:inline-flex; align-items:center; gap:8px; border:none; cursor:pointer; box-shadow:0 6px 20px rgba(214,242,95,0.4); transition:transform 0.15s ease;">
@@ -34,22 +34,299 @@
 
 {# ── PRINT & PREVIEW STYLES ── #}
 <style>
+  /* Every size inside the card is in em, so the whole card scales as one piece:
+     15px on screen, 3.4mm in print (40em → 136mm on a 140×90mm page). */
+  .card-preview-stage {
+    display: flex;
+    justify-content: center;
+    padding: 28px 16px 56px;
+  }
+
+  .hms-card {
+    --card-blue: #1463ad;
+    --card-blue-deep: #0c4a86;
+    --card-green: #47993f;
+    --card-ink: #14202e;
+    --card-muted: #5d6e80;
+    --card-hair: #dbe5ee;
+    --card-tint: #f4f8fc;
+
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: clamp(9px, 2.4vw, 15px);
+    width: 40em;
+    max-width: 100%;
+    background: #ffffff;
+    color: var(--card-ink);
+    border: 1px solid #c9d8e6;
+    border-radius: 1em;
+    overflow: hidden;
+    box-shadow: 0 18px 46px rgba(12, 74, 134, 0.16), 0 2px 8px rgba(20, 32, 46, 0.08);
+  }
+
+  /* ── Header band: hospital mark, wordmark, card tab ── */
+  .hms-card__band {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1em;
+    padding: 0.65em 1.3em;
+    background: linear-gradient(100deg, var(--card-blue-deep) 0%, var(--card-blue) 62%, #2c83c9 100%);
+    color: #ffffff;
+  }
+  .hms-card__brand {
+    display: flex;
+    align-items: center;
+    gap: 0.75em;
+    min-width: 0;
+  }
+  .hms-card__mark {
+    width: 2.3em;
+    height: 2.3em;
+    border-radius: 0.45em;
+    background: #ffffff;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .hms-card__wordmark {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .hms-card__hospital {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 1.35em;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    line-height: 1.1;
+  }
+  .hms-card__dept {
+    font-size: 0.66em;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.84);
+    margin-top: 0.3em;
+  }
+  .hms-card__tab {
+    background: var(--card-green);
+    color: #ffffff;
+    font-size: 0.66em;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 0.5em 0.8em;
+    border-radius: 0.4em;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* ── Middle zone: tagline, instruction and token on the left, photo on the right ── */
+  .hms-card__mid {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.4em;
+    padding: 0.75em 1.3em;
+    background: linear-gradient(180deg, #ffffff 0%, var(--card-tint) 100%);
+  }
+  .hms-card__mid-copy {
+    min-width: 0;
+  }
+  .hms-card__tagline {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-style: italic;
+    font-size: 1.15em;
+    color: var(--card-blue-deep);
+    margin: 0 0 0.35em;
+  }
+  .hms-card__note {
+    font-size: 0.72em;
+    font-weight: 600;
+    color: var(--card-muted);
+    line-height: 1.35;
+    margin: 0;
+    max-width: 26em;
+  }
+  .hms-card__photo {
+    width: 4.9em;
+    height: 5.4em;
+    border: 0.14em solid var(--card-blue);
+    border-radius: 0.3em;
+    background: #eef3f8;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .hms-card__photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .hms-card__photo svg {
+    color: #93a7ba;
+  }
+
+  /* ── Divider ── */
+  .hms-card__rule {
+    height: 0.22em;
+    background: linear-gradient(90deg, var(--card-blue) 0%, var(--card-blue) 72%, var(--card-green) 72%, var(--card-green) 100%);
+  }
+
+  /* ── Bottom strip: name, MRN, core details, billing, issue line ── */
+  .hms-card__foot {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+    padding: 0.7em 1.3em 0.6em;
+  }
+  .hms-card__name-block {
+    min-width: 0;
+  }
+  .hms-card__name {
+    font-size: 1.45em;
+    font-weight: 800;
+    font-style: italic;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    margin: 0;
+    word-break: break-word;
+  }
+  .hms-card__mrn {
+    margin: 0.15em 0 0;
+    font-size: 0.92em;
+    font-weight: 700;
+    color: var(--card-ink);
+  }
+
+  .card-token-strip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+    flex-wrap: wrap;
+    margin-top: 0.55em;
+    padding: 0.4em 0.75em;
+    border-radius: 0.5em;
+    background: var(--card-tint);
+    border: 1px solid var(--card-hair);
+  }
+  .card-token-strip > span:first-child {
+    font-size: 0.6em;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--card-muted);
+  }
+  .card-token-strip strong {
+    font-size: 1.05em;
+    font-weight: 800;
+    color: var(--card-blue-deep);
+  }
+  .card-token-strip > span:last-child {
+    font-size: 0.68em;
+    font-weight: 600;
+    color: var(--card-muted);
+  }
+
+  .hms-card__facts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.8em;
+    margin: 0;
+    padding: 0.45em 0;
+    border-top: 1px solid var(--card-hair);
+    border-bottom: 1px solid var(--card-hair);
+  }
+  .hms-card__facts > div {
+    min-width: 0;
+  }
+  .hms-card__facts dt {
+    font-size: 0.58em;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--card-muted);
+    margin-bottom: 0.3em;
+  }
+  .hms-card__facts dd {
+    margin: 0;
+    font-size: 0.82em;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hms-card__billing {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1em;
+  }
+  .hms-card__pill {
+    font-size: 0.68em;
+    font-weight: 700;
+    padding: 0.4em 0.75em;
+    border-radius: 99em;
+    background: var(--card-blue-deep);
+    color: #ffffff;
+    white-space: nowrap;
+  }
+  .hms-card__amounts {
+    display: flex;
+    gap: 1.3em;
+  }
+  .hms-card__amount {
+    text-align: right;
+  }
+  .hms-card__amount span {
+    display: block;
+    font-size: 0.58em;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--card-muted);
+    margin-bottom: 0.2em;
+  }
+  .hms-card__amount strong {
+    font-size: 0.9em;
+    font-weight: 800;
+  }
+  .hms-card__amount--discount strong {
+    color: #b42318;
+  }
+  .hms-card__amount--net strong {
+    color: #1d7a34;
+  }
+
+  .hms-card__meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 1em;
+    font-size: 0.62em;
+    font-weight: 600;
+    color: var(--card-muted);
+  }
+
   @media print {
     @page {
-      size: 90mm 140mm;
+      size: 140mm 90mm;
       margin: 0;
     }
     html, body {
       background: #ffffff !important;
       margin: 0 !important;
       padding: 0 !important;
-      font-size: 12px;
     }
-    /* Hide everything on screen except the cute card */
+    /* Hide everything on screen except the card. The card's own band is a
+       <div>, so the bare `header` rule only catches the app topbar. */
     .sidebar, .topbar, .page-head, .no-print, nav, header, footer, .alert {
       display: none !important;
     }
-    .main {
+    .main, .container {
       margin: 0 !important;
       padding: 0 !important;
       width: 100% !important;
@@ -60,398 +337,121 @@
       margin: 0 !important;
       background: none !important;
     }
-    .cute-card {
-      width: 86mm !important;
+    .hms-card {
+      font-size: 3.4mm !important;
+      width: 40em !important;
+      max-width: none !important;
+      margin: 1.6mm auto !important;
+      border: none !important;
       box-shadow: none !important;
-      border: 1.5px solid #202024 !important;
-      margin: 2mm auto !important;
       page-break-inside: avoid;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
       color-adjust: exact !important;
     }
   }
-
-  /* Screen Stage */
-  .card-preview-stage {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    padding: 30px 20px 60px;
-  }
-
-  /* Cute Card Structure */
-  .cute-card {
-    width: 410px;
-    max-width: 100%;
-    background: #ffffff;
-    border-radius: 26px;
-    box-shadow: 0 16px 50px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06);
-    border: 2px solid #202024;
-    overflow: hidden;
-    position: relative;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  }
-
-  /* Header Section */
-  .cute-card-header {
-    background: #202024;
-    color: #ffffff;
-    padding: 22px 24px 18px;
-    text-align: center;
-    position: relative;
-  }
-  .cute-card-header .hosp-brand {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 1.6px;
-    text-transform: uppercase;
-    color: #d6f25f;
-    margin-bottom: 4px;
-  }
-  .cute-card-header .card-subtitle {
-    font-size: 11px;
-    font-weight: 500;
-    color: #a1a1aa;
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
-    margin: 0 0 14px 0;
-  }
-
-  /* UHID in a BIG way */
-  .mr-big-badge {
-    background: #d6f25f;
-    color: #202024;
-    border-radius: 16px;
-    padding: 10px 18px;
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 4px 16px rgba(214,242,95,0.45);
-    border: 2px solid #202024;
-    min-width: 220px;
-  }
-  .mr-big-badge .mr-tag {
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 1.5px;
-    text-transform: uppercase;
-    color: #3f3f46;
-    line-height: 1;
-    margin-bottom: 3px;
-  }
-  .mr-big-badge .mr-digits {
-    font-size: 34px;
-    font-weight: 900;
-    letter-spacing: 2px;
-    color: #18181b;
-    line-height: 1.05;
-  }
-
-  .card-token-strip {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-top: 12px;
-    padding: 7px 14px;
-    border-radius: 999px;
-    background: #f4f3fb;
-    border: 1px solid #d8d4e7;
-    color: #202024;
-  }
-  .card-token-strip span:first-child {
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 1.2px;
-    color: #6b667c;
-    text-transform: uppercase;
-  }
-  .card-token-strip strong {
-    font-size: 22px;
-    font-weight: 900;
-    letter-spacing: -0.5px;
-    color: #4f7a12;
-  }
-  .card-token-strip span:last-child {
-    font-size: 10px;
-    font-weight: 700;
-    color: #52525b;
-  }
-
-  /* Card Body */
-  .cute-card-body {
-    padding: 20px 24px 22px;
-  }
-
-  /* Patient Identity Section: Photo & Name */
-  .patient-identity-row {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding-bottom: 16px;
-    margin-bottom: 16px;
-    border-bottom: 1.5px dashed #e4e4e7;
-  }
-  .patient-photo-frame {
-    width: 82px;
-    height: 82px;
-    border-radius: 18px;
-    border: 2px solid #202024;
-    background: #f4f4f7;
-    overflow: hidden;
-    flex-shrink: 0;
-    display: grid;
-    place-items: center;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.06);
-  }
-  .patient-photo-frame img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .patient-photo-frame .fallback-icon {
-    color: #71717a;
-  }
-
-  .patient-name-block {
-    flex: 1;
-    min-width: 0;
-  }
-  .patient-name-block .sub-label {
-    font-size: 10px;
-    font-weight: 750;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    color: #71717a;
-    display: block;
-    margin-bottom: 4px;
-  }
-  .patient-name-block .patient-name {
-    font-size: 19px;
-    font-weight: 850;
-    color: #18181b;
-    margin: 0;
-    line-height: 1.25;
-    word-break: break-word;
-  }
-
-  /* Core Patient Demographic Grid: DOB, Age, Phone, Validity ONLY */
-  .patient-details-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    margin-bottom: 18px;
-  }
-  .detail-tile {
-    background: #f8f8fb;
-    border-radius: 14px;
-    padding: 10px 14px;
-    border: 1px solid #f0f0f4;
-  }
-  .detail-tile .tile-label {
-    font-size: 9px;
-    font-weight: 750;
-    letter-spacing: 0.8px;
-    text-transform: uppercase;
-    color: #71717a;
-    display: block;
-    margin-bottom: 3px;
-  }
-  .detail-tile .tile-value {
-    font-size: 14px;
-    font-weight: 750;
-    color: #18181b;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  /* Billing Information Section ONLY: Billing Info, Amount, Discount */
-  .cute-billing-block {
-    background: #fdfdfd;
-    border: 1.5px solid #202024;
-    border-radius: 18px;
-    padding: 14px 16px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.03);
-  }
-  .billing-header-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 10px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid #e4e4e7;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .billing-header-row .b-title {
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.8px;
-    text-transform: uppercase;
-    color: #71717a;
-  }
-  .billing-header-row .b-info-pill {
-    background: #202024;
-    color: #ffffff;
-    font-size: 10px;
-    font-weight: 700;
-    padding: 3px 10px;
-    border-radius: 99px;
-    letter-spacing: 0.4px;
-  }
-
-  .billing-metrics-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1.1fr;
-    gap: 6px;
-    text-align: center;
-  }
-  .b-col {
-    padding: 2px 4px;
-  }
-  .b-col .b-label {
-    font-size: 9px;
-    font-weight: 750;
-    text-transform: uppercase;
-    letter-spacing: 0.7px;
-    color: #71717a;
-    margin-bottom: 2px;
-  }
-  .b-col .b-val {
-    font-size: 15px;
-    font-weight: 850;
-    color: #18181b;
-  }
-  .b-col .b-val.discount {
-    color: #dc2626;
-  }
-  .b-col .b-val.net {
-    color: #15803d;
-  }
-
-  /* Cute Card Footer */
-  .cute-card-footer {
-    background: #fafafc;
-    border-top: 1px solid #e4e4e7;
-    padding: 10px 20px;
-    text-align: center;
-    font-size: 10px;
-    font-weight: 600;
-    color: #71717a;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
 </style>
 
 <div class="card-preview-stage">
-  <div class="cute-card">
+  <article class="hms-card" aria-label="Patient registration card for {{ patient.full_name }}">
 
-    {# ── HEADER: Hospital Branding & UHID In A Big Way ── #}
-    <div class="cute-card-header">
-      <div class="hosp-brand">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-          <path d="M12 2v20M2 12h20"/>
-        </svg>
-        <span>Cams Hospital · OPD</span>
+    {# ── HEADER BAND: hospital branding ── #}
+    <div class="hms-card__band">
+      <div class="hms-card__brand">
+        <span class="hms-card__mark">
+          <svg width="1.45em" height="1.45em" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="9.5" y="3" width="5" height="18" rx="1.4" fill="#1463ad"/>
+            <rect x="3" y="9.5" width="18" height="5" rx="1.4" fill="#1463ad"/>
+          </svg>
+        </span>
+        <span class="hms-card__wordmark">
+          <span class="hms-card__hospital">Cams Hospital</span>
+          <span class="hms-card__dept">Medical Center · OPD</span>
+        </span>
       </div>
-      <div class="card-subtitle">Patient Registration Card</div>
-
-      <!-- UHID displayed in a big prominent way -->
-      <div class="mr-big-badge">
-        <span class="mr-tag">Medical Record No.</span>
-        <span class="mr-digits">#{{ patient.uhid|default:patient.id }}</span>
-      </div>
-      {% if appointment and appointment.token_number %}
-        <div class="card-token-strip">
-          <span>Token</span>
-          <strong>#{{ appointment.token_number }}</strong>
-          <span>{{ appointment.start_time|time:"h:i A" }} · {{ appointment.date|date:"d M Y" }}{% if appointment.doctor %} · Dr. {{ appointment.doctor.get_full_name|default:appointment.doctor.username }}{% endif %}</span>
-        </div>
-      {% endif %}
+      <span class="hms-card__tab">Registration Card</span>
     </div>
 
-    {# ── BODY: Patient Photo, Name, Core Info & Billing Info ── #}
-    <div class="cute-card-body">
+    {# ── MIDDLE: tagline, instruction and visit token, patient photo ── #}
+    <div class="hms-card__mid">
+      <div class="hms-card__mid-copy">
+        <p class="hms-card__tagline">For your care, every visit</p>
+        <p class="hms-card__note">Please bring this card to every medical visit.</p>
+        {% if appointment and appointment.token_number %}
+          <div class="card-token-strip">
+            <span>Token</span>
+            <strong>#{{ appointment.token_number }}</strong>
+            <span>{{ appointment.start_time|time:"h:i A" }} · {{ appointment.date|date:"d M Y" }}{% if appointment.doctor %} · Dr. {{ appointment.doctor.get_full_name|default:appointment.doctor.username }}{% endif %}</span>
+          </div>
+        {% endif %}
+      </div>
+      <div class="hms-card__photo">
+        {% if patient.photo %}
+          <img src="{{ patient.photo.url }}" alt="{{ patient.full_name }}">
+        {% else %}
+          <svg width="2.6em" height="2.6em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/>
+          </svg>
+        {% endif %}
+      </div>
+    </div>
 
-      <!-- Patient Photo + Name -->
-      <div class="patient-identity-row">
-        <div class="patient-photo-frame">
-          {% if patient.photo %}
-            <img src="{{ patient.photo.url }}" alt="{{ patient.full_name }}">
-          {% else %}
-            <svg class="fallback-icon" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/>
-            </svg>
-          {% endif %}
+    <div class="hms-card__rule"></div>
+
+    {# ── BOTTOM STRIP: identity, core details, billing, issue line ── #}
+    <div class="hms-card__foot">
+
+      <div class="hms-card__name-block">
+        <h2 class="hms-card__name">{{ patient.full_name }}</h2>
+        <p class="hms-card__mrn">MRN: {{ patient.uhid|default:patient.id }}</p>
+      </div>
+
+      <dl class="hms-card__facts">
+        <div>
+          <dt>Date of Birth</dt>
+          <dd>{{ patient.date_of_birth|date:"d M Y"|default:"—" }}</dd>
         </div>
-        <div class="patient-name-block">
-          <span class="sub-label">Patient Name</span>
-          <h2 class="patient-name">{{ patient.full_name }}</h2>
+        <div>
+          <dt>Age</dt>
+          <dd>{% if patient.age != None %}{{ patient.age }} Yrs{% else %}—{% endif %}</dd>
+        </div>
+        <div>
+          <dt>Phone Number</dt>
+          <dd>{{ patient.phone|default:"—" }}</dd>
+        </div>
+        <div>
+          <dt>Valid Upto</dt>
+          <dd>{{ patient.valid_upto|date:"d M Y"|default:"—" }}</dd>
+        </div>
+      </dl>
+
+      <div class="hms-card__billing">
+        <span class="hms-card__pill">
+          {{ patient.billing_type|default:"Individual" }} · {{ patient.get_payment_type_display|default:patient.payment_type|title }}
+        </span>
+        <div class="hms-card__amounts">
+          <div class="hms-card__amount">
+            <span>Amount</span>
+            <strong>₹{{ gross_amount|floatformat:2 }}</strong>
+          </div>
+          <div class="hms-card__amount hms-card__amount--discount">
+            <span>Discount</span>
+            <strong>₹{{ discount|floatformat:2 }}</strong>
+          </div>
+          <div class="hms-card__amount hms-card__amount--net">
+            <span>Net Amount</span>
+            <strong>₹{{ net_amount|floatformat:2 }}</strong>
+          </div>
         </div>
       </div>
 
-      <!-- Core Details Grid: DOB, Age, Phone Number, Validity ONLY -->
-      <div class="patient-details-grid">
-        <div class="detail-tile">
-          <span class="tile-label">Date of Birth</span>
-          <span class="tile-value">{{ patient.date_of_birth|date:"d M Y"|default:"—" }}</span>
-        </div>
-        <div class="detail-tile">
-          <span class="tile-label">Age</span>
-          <span class="tile-value">{% if patient.age != None %}{{ patient.age }} Yrs{% else %}—{% endif %}</span>
-        </div>
-        <div class="detail-tile">
-          <span class="tile-label">Phone Number</span>
-          <span class="tile-value">{{ patient.phone|default:"—" }}</span>
-        </div>
-        <div class="detail-tile">
-          <span class="tile-label">Validity</span>
-          <span class="tile-value">{{ patient.valid_upto|date:"d M Y"|default:"—" }}</span>
-        </div>
-      </div>
-
-      <!-- Billing Info, Amount, Discount ONLY -->
-      <div class="cute-billing-block">
-        <div class="billing-header-row">
-          <span class="b-title">Billing Info</span>
-          <span class="b-info-pill">
-            {{ patient.billing_type|default:"Individual" }} · {{ patient.get_payment_type_display|default:patient.payment_type|title }}
-          </span>
-        </div>
-        <div class="billing-metrics-row">
-          <div class="b-col">
-            <div class="b-label">Amount</div>
-            <div class="b-val">₹{{ gross_amount|floatformat:2 }}</div>
-          </div>
-          <div class="b-col">
-            <div class="b-label">Discount</div>
-            <div class="b-val discount">₹{{ discount|floatformat:2 }}</div>
-          </div>
-          <div class="b-col">
-            <div class="b-label">Net Amount</div>
-            <div class="b-val net">₹{{ net_amount|floatformat:2 }}</div>
-          </div>
-        </div>
+      <div class="hms-card__meta">
+        <span>Registration Counter</span>
+        <span>Issued {{ patient.created_at|date:"d M Y, h:i A" }}</span>
       </div>
 
     </div>
-
-    {# ── FOOTER: Issue timestamp & counter badge ── #}
-    <div class="cute-card-footer">
-      <span>Desk: Registration Counter</span>
-      <span>{{ patient.created_at|date:"d M Y, h:i A" }}</span>
-    </div>
-
-  </div>
+  </article>
 </div>
 
 {% endblock %}

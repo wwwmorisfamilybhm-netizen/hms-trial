@@ -6,7 +6,7 @@ The OPD Assistant's Inpatient workspace supports direct and OPD-referred admissi
 
 Apply the `inpatient` and `patients` migrations with the same `DATABASE_URL` used by the running app, then collect static assets. On the local setup, load `.env` before running `manage.py migrate`; running migrations with the local PostgreSQL administrator URL creates tables owned by that administrator and can leave the `hms` app role unable to read them. Add real wards and beds in Django Admin → Inpatient. No ward inventory or patient records are seeded automatically.
 
-OPD Assistants see all wards. Doctors use **Inpatient** in their own sidebar and see their assigned stays. Administrators can view records and reassign a treating doctor with a reason. Only the treating doctor can approve admission or clinical discharge; administrators do not acquire clinical approval authority.
+OPD Assistants see all wards. Doctors can open `/doctor/inpatient/` to see their assigned stays. Administrators can view records and reassign a treating doctor with a reason. Only the treating doctor can approve admission or clinical discharge; administrators do not acquire clinical approval authority.
 
 ## Workflow
 

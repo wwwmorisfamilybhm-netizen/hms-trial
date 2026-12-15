@@ -1,0 +1,159 @@
+{% comment %}
+Create / edit form for one laboratory test. Used by the Lab Master drawer
+(inline or loaded through ?partial=form) and by the Service catalogue page.
+{% endcomment %}
+<form method="post" class="lmf" id="lmTestForm" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="action" value="lab_save">
+  {% if lab_edit %}<input type="hidden" name="lab_edit" value="{{ lab_edit.pk }}">{% endif %}
+
+  <div class="lmf-head">
+    <h2>{% if lab_edit %}Edit laboratory test{% else %}New laboratory test{% endif %}</h2>
+    <span class="lmf-tag {% if not lab_edit %}is-new{% endif %}">{% if lab_edit %}Editing{% else %}Create mode{% endif %}</span>
+  </div>
+
+  <p class="lmf-sub">
+    {% if lab_edit %}Updating “{{ lab_edit.name }}” · Test ID #{{ lab_edit.pk }}{% else %}Fill in the basics — reference ranges, methodology and billing can be refined any time.{% endif %}
+  </p>
+
+  {% if lab_department %}
+    <fieldset class="lmf-section">
+      <legend>Test identity</legend>
+      <div class="lmf-grid">
+        <label class="lmf-field span-2">Test name <span class="lmf-required">*</span>
+          <input name="lab_name" value="{{ lab_edit.name|default:'' }}" placeholder="e.g. Complete Blood Count" autocomplete="off" required>
+        </label>
+        <label class="lmf-field">Test code
+          <input name="lab_code" value="{{ lab_edit.lab_template.code|default:'' }}" placeholder="e.g. CBC" autocomplete="off">
+        </label>
+        <label class="lmf-field">Department
+          <input value="{{ lab_department.name }}" disabled>
+        </label>
+        <label class="lmf-field">Test group
+          <input name="lab_group" list="lmGroupList" value="{% if lab_edit %}{{ lab_edit.lab_template.group|default:'' }}{% else %}{{ default_group|default:'' }}{% endif %}" placeholder="e.g. Haematology" autocomplete="off">
+          <datalist id="lmGroupList">
+            {% for grp in lab_groups %}
+              <option value="{{ grp }}">
+            {% endfor %}
+          </datalist>
+        </label>
+        <label class="lmf-field">Unit
+          <input name="lab_unit" value="{{ lab_edit.lab_template.unit|default:'' }}" placeholder="e.g. mg/dL" autocomplete="off">
+        </label>
+        <label class="lmf-field">Specimen
+          <select name="lab_specimen">
+            {% with current=lab_edit.lab_template.specimen|default:'' %}
+              <option value="">Select specimen</option>
+              <option value="Blood" {% if current == "Blood" %}selected{% endif %}>Blood</option>
+              <option value="Serum" {% if current == "Serum" %}selected{% endif %}>Serum</option>
+              <option value="Plasma" {% if current == "Plasma" %}selected{% endif %}>Plasma</option>
+              <option value="Urine" {% if current == "Urine" %}selected{% endif %}>Urine</option>
+              <option value="Stool" {% if current == "Stool" %}selected{% endif %}>Stool</option>
+              <option value="Swab" {% if current == "Swab" %}selected{% endif %}>Swab</option>
+              <option value="CSF" {% if current == "CSF" %}selected{% endif %}>CSF</option>
+            {% endwith %}
+          </select>
+        </label>
+        <label class="lmf-field">Report type
+          <select name="lab_report_type">
+            {% with current=lab_edit.lab_template.report_type|default:"Normal Print-out" %}
+              <option value="Normal Print-out" {% if current == "Normal Print-out" %}selected{% endif %}>Normal Print-out</option>
+              <option value="Graph" {% if current == "Graph" %}selected{% endif %}>Graph</option>
+              <option value="Attachment" {% if current == "Attachment" %}selected{% endif %}>Attachment</option>
+            {% endwith %}
+          </select>
+        </label>
+      </div>
+    </fieldset>
+
+    <fieldset class="lmf-section">
+      <legend>Reference ranges &amp; alerts</legend>
+      <span class="lmf-note">Used by the lab workstation when staff enter results.</span>
+      <div class="lmf-grid">
+        <label class="lmf-field span-2">Reference value
+          <input name="lab_reference_value" value="{{ lab_edit.lab_template.reference_value|default:'' }}" placeholder="e.g. 4.5–11.0" autocomplete="off">
+        </label>
+        <label class="lmf-field">Abnormal low
+          <input name="lab_abnormal_low" value="{{ lab_edit.lab_template.abnormal_low|default:'' }}" placeholder="e.g. 3.0" autocomplete="off">
+        </label>
+        <label class="lmf-field">Abnormal high
+          <input name="lab_abnormal_high" value="{{ lab_edit.lab_template.abnormal_high|default:'' }}" placeholder="e.g. 15.0" autocomplete="off">
+        </label>
+        <label class="lmf-field">Low value alert
+          <input name="lab_low_value_alert" value="{{ lab_edit.lab_template.low_value_alert|default:'' }}" placeholder="Critical low trigger" autocomplete="off">
+        </label>
+        <label class="lmf-field">High value alert
+          <input name="lab_high_value_alert" value="{{ lab_edit.lab_template.high_value_alert|default:'' }}" placeholder="Critical high trigger" autocomplete="off">
+        </label>
+        <label class="lmf-field span-2">Pre values
+          <input name="lab_pre_values" value="{{ lab_edit.lab_template.pre_values|default:'' }}" placeholder="Pre-test instructions shown to staff" autocomplete="off">
+        </label>
+      </div>
+    </fieldset>
+
+    <fieldset class="lmf-section">
+      <legend>Methodology &amp; turnaround</legend>
+      <div class="lmf-grid">
+        <label class="lmf-field">Methodology
+          <select name="lab_methodology">
+            {% with current=lab_edit.lab_template.methodology|default:'' %}
+              <option value="">Select method</option>
+              <option value="Automated" {% if current == "Automated" %}selected{% endif %}>Automated</option>
+              <option value="Colorimetric" {% if current == "Colorimetric" %}selected{% endif %}>Colorimetric</option>
+              <option value="ELISA" {% if current == "ELISA" %}selected{% endif %}>ELISA</option>
+              <option value="Microscopy" {% if current == "Microscopy" %}selected{% endif %}>Microscopy</option>
+              <option value="PCR" {% if current == "PCR" %}selected{% endif %}>PCR</option>
+              <option value="Spectrophotometry" {% if current == "Spectrophotometry" %}selected{% endif %}>Spectrophotometry</option>
+            {% endwith %}
+          </select>
+        </label>
+        <label class="lmf-field">Instrument
+          <input name="lab_instrument" value="{{ lab_edit.lab_template.instrument|default:'' }}" placeholder="e.g. CBC Analyzer" autocomplete="off">
+        </label>
+        <fieldset class="lmf-field span-2 lmf-turnaround">
+          <legend>Turnaround time</legend>
+          <div>
+            <label>Days <input name="lab_turnaround_days" type="number" min="0" value="{{ lab_edit.lab_template.turnaround.days|default:'0' }}"></label>
+            <label>Hours <input name="lab_turnaround_hours" type="number" min="0" value="{{ lab_edit.lab_template.turnaround.hours|default:'0' }}"></label>
+            <label>Minutes <input name="lab_turnaround_minutes" type="number" min="0" value="{{ lab_edit.lab_template.turnaround.minutes|default:'0' }}"></label>
+          </div>
+        </fieldset>
+      </div>
+    </fieldset>
+
+    <fieldset class="lmf-section">
+      <legend>Billing &amp; tax</legend>
+      <div class="lmf-grid">
+        <label class="lmf-field">Bill amount
+          <input name="lab_price" type="number" min="0" step="0.01" value="{% if lab_edit %}{{ lab_edit.price }}{% else %}0{% endif %}">
+          <span class="lmf-help">Charged to the patient (₹).</span>
+        </label>
+        <label class="lmf-field">Outside amount
+          <input name="lab_outside_amount" value="{{ lab_edit.lab_template.outside_amount|default:'' }}" placeholder="Referred-out cost" autocomplete="off">
+        </label>
+        <label class="lmf-field">Hospital expense
+          <input name="lab_hospital_expense" value="{{ lab_edit.lab_template.hospital_expense|default:'' }}" placeholder="In-house cost" autocomplete="off">
+        </label>
+        <label class="lmf-field">GST rate
+          <input name="lab_gst_rate" type="number" min="0" max="100" step="0.01" value="{{ lab_edit.lab_template.gst_rate|default:'0' }}">
+          <span class="lmf-help">Percent, 0–100.</span>
+        </label>
+      </div>
+    </fieldset>
+
+    <div class="lmf-checks">
+      <label><input type="checkbox" name="lab_enabled"{% if not lab_edit or lab_edit.lab_template.enabled %} checked{% endif %}> Enabled</label>
+      <label><input type="checkbox" name="lab_is_package"{% if lab_edit.lab_template.is_package %} checked{% endif %}> Is package</label>
+      <label><input type="checkbox" name="lab_billable"{% if not lab_edit or lab_edit.lab_template.billable %} checked{% endif %}> Billable</label>
+      <label><input type="checkbox" name="lab_tax_excluded"{% if lab_edit.lab_template.tax_excluded %} checked{% endif %}> Tax excluded</label>
+      <label><input type="checkbox" name="lab_confidential"{% if lab_edit.lab_template.confidential %} checked{% endif %}> Confidential</label>
+    </div>
+
+    <div class="lmf-actions">
+      <button class="lm-btn teal" type="submit">{% if lab_edit %}Save test{% else %}Add test{% endif %}</button>
+      <a class="lm-btn ghost" href="{% if close_form_url %}{{ close_form_url }}{% elif lab_only %}{% url 'lab_master' %}{% else %}{% url 'service_setup' %}{% endif %}" data-lm-close-form>Cancel</a>
+    </div>
+  {% else %}
+    <p class="lmf-note">Create the Laboratory service department before adding lab tests.</p>
+  {% endif %}
+</form>

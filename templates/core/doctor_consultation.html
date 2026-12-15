@@ -834,8 +834,9 @@
             <button type="button" class="ia-tab" data-tab="examination" role="tab" aria-selected="false"><span class="dc-step-num">2</span> Examination</button>
             <button type="button" class="ia-tab" data-tab="diagnosis" role="tab" aria-selected="false"><span class="dc-step-num">3</span> Diagnosis</button>
             <button type="button" class="ia-tab" data-tab="orders" role="tab" aria-selected="false"><span class="dc-step-num">4</span> Orders</button>
-            <button type="button" class="ia-tab" data-tab="prescription" role="tab" aria-selected="false"><span class="dc-step-num">5</span> Prescription</button>
-            <button type="button" class="ia-tab" data-tab="advice" role="tab" aria-selected="false"><span class="dc-step-num">6</span> Advice</button>
+            <button type="button" class="ia-tab" data-tab="reports" role="tab" aria-selected="false"><span class="dc-step-num">5</span> Reports &amp; Review</button>
+            <button type="button" class="ia-tab" data-tab="prescription" role="tab" aria-selected="false"><span class="dc-step-num">6</span> Prescription</button>
+            <button type="button" class="ia-tab" data-tab="advice" role="tab" aria-selected="false"><span class="dc-step-num">7</span> Advice</button>
           </nav>
 
           <!-- ═══════════ STEP 1 · Assessment ═══════════ -->
@@ -1195,8 +1196,16 @@
               </aside>
             </div>
 
-            <div class="np-section-head dc-subhead">
-              <h3 class="np-section-title"><span class="np-step">↧</span>Reports &amp; results</h3>
+            <div class="dc-step-footer">
+              <button type="button" class="np-btn" data-step-prev>← Back</button>
+              <button type="button" class="np-btn teal" data-step-next>Next: Reports &amp; Review →</button>
+            </div>
+          </div>
+
+          <!-- ═══════════ STEP 5 · Reports & Review ═══════════ -->
+          <div class="ia-panel" data-panel="reports" hidden>
+            <div class="np-section-head">
+              <h3 class="np-section-title"><span class="np-step">5</span>Reports &amp; Review</h3>
               <a class="np-btn sm" href="{% url 'service_reports' %}">Open service reports &amp; doctor review</a>
             </div>
 
@@ -1242,10 +1251,10 @@
             </div>
           </div>
 
-          <!-- ═══════════ STEP 5 · Prescription ═══════════ -->
+          <!-- ═══════════ STEP 6 · Prescription ═══════════ -->
           <div class="ia-panel" data-panel="prescription" hidden>
             <div class="np-section-head">
-              <h3 class="np-section-title"><span class="np-step">5</span>Prescription</h3>
+              <h3 class="np-section-title"><span class="np-step">6</span>Prescription</h3>
               <span class="np-section-hint">Add medicines from the formulary or write a custom prescription.</span>
             </div>
             {% include "core/_charge_rate_control.html" with kind="prescription" %}
@@ -1339,10 +1348,10 @@
             </div>
           </div>
 
-          <!-- ═══════════ STEP 6 · Advice & Follow-up ═══════════ -->
+          <!-- ═══════════ STEP 7 · Advice & Follow-up ═══════════ -->
           <div class="ia-panel" data-panel="advice" hidden>
             <div class="np-section-head">
-              <h3 class="np-section-title"><span class="np-step">6</span>Advice &amp; follow-up</h3>
+              <h3 class="np-section-title"><span class="np-step">7</span>Advice &amp; follow-up</h3>
               <span class="np-section-hint">Instructions the patient takes home.</span>
             </div>
 
@@ -1515,7 +1524,7 @@
 
 {% block tail_scripts %}
 {% if selected_patient %}
-<script src="{% static 'js/doctor_consultation.js' %}?v=charge-rates"></script>
+<script src="{% static 'js/doctor_consultation.js' %}?v=reports-step"></script>
 <script>
 (function () {
   var button = document.getElementById('dcPastVisitsButton');

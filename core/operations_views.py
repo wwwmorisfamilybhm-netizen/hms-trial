@@ -1,4 +1,5 @@
 """Role-specific pharmacy and service workspaces."""
+import re
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
@@ -10,11 +11,13 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import OperationalError, IntegrityError, transaction
+from django.db.models.deletion import ProtectedError, RestrictedError
 from django.db.models import F, Q, Sum, Min, Count, DecimalField, Value
 from django.db.models.functions import Coalesce, Greatest
 from django.urls import reverse
 from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from patients.models import (
@@ -888,6 +891,10 @@ def service_order_update(request, order_id):
             if order.department.slug == "laboratory":
                 if "critical_flag" in request.POST or "specimen_status" in request.POST:
                     details["critical_flag"] = request.POST.get("critical_flag") == "on"
+                if "lab_result_value" in request.POST:
+                    details["lab_result_value"] = request.POST.get("lab_result_value", "").strip()[:255]
+                    if order.service_definition_id:
+                        details["lab_template"] = dict(order.service_definition.lab_template or {})
                 if details.get("specimen_status") == "collected" and not details.get("collected_at"):
                     details["collected_at"] = now.isoformat()
             if order.department.slug == "radiology":
@@ -1062,6 +1069,15 @@ def service_session_update(request, session_id):
 
 
 @login_required(login_url="login")
+def service_my_lab(request):
+    if not is_admin(request.user) and designation(request.user) != "service_staff":
+        raise PermissionDenied
+    return render(request, "core/service_my_lab.html", {
+        "page_title": "My Lab",
+    })
+
+
+@login_required(login_url="login")
 def service_completed_today(request):
     if not is_admin(request.user) and designation(request.user) != "service_staff":
         raise PermissionDenied
@@ -1080,6 +1096,19 @@ def service_completed_today(request):
     })
 
 
+from .lab_master import (
+    LabGroupCatalog,
+    LabMasterView,
+    LabParameterManager,
+    LabTestFormParser,
+)
+
+LAB_TEST_GROUPS = LabGroupCatalog.STANDARD_GROUPS
+lab_save_definition = LabTestFormParser.save
+lab_subtests = LabParameterManager.list_for
+lab_master = LabMasterView.as_view()
+
+
 @login_required(login_url="login")
 def service_setup(request):
     if not is_admin(request.user):
@@ -1094,11 +1123,42 @@ def service_setup(request):
             order.save(update_fields=["department"])
             event(request.user, order.consultation.patient, "service_routed", f"{order.name} assigned to {department.name}", order_id=order.pk, department_id=department.pk)
             return redirect("service_setup")
+        if request.POST.get("action") == "lab_save":
+            lab_department = ServiceDepartment.objects.filter(slug="laboratory").first()
+            if not lab_department:
+                messages.error(request, "Create the Laboratory service department before adding lab tests.")
+                return redirect("service_setup")
+            try:
+                lab_save_definition(request, lab_department)
+            except ValidationError as exc:
+                messages.error(request, error_message(exc))
+            else:
+                messages.success(request, "Laboratory test master saved.")
+            return redirect("service_setup")
         if form.is_valid():
             form.save()
             messages.success(request, "Service catalogue saved.")
             return redirect("service_setup")
-    return render(request, "core/service_setup.html", {"page_title": "Service catalogue & routing", "form": form, "definitions": ServiceDefinition.objects.select_related("department"), "departments": ServiceDepartment.objects.all(), "unassigned": ClinicalOrder.objects.filter(department__isnull=True).exclude(status="Cancelled").select_related("consultation__patient"), "editing": definition})
+    lab_department = ServiceDepartment.objects.filter(slug="laboratory").first()
+    lab_edit = ServiceDefinition.objects.filter(
+        pk=request.GET.get("lab_edit"),
+        department=lab_department,
+    ).first() if lab_department and request.GET.get("lab_edit", "").isdigit() else None
+    lab_definitions = ServiceDefinition.objects.filter(department=lab_department).order_by("name") if lab_department else ServiceDefinition.objects.none()
+    return render(request, "core/service_setup.html", {
+        "page_title": "Service catalogue & routing",
+        "form": form,
+        "definitions": ServiceDefinition.objects.select_related("department"),
+        "departments": ServiceDepartment.objects.all(),
+        "unassigned": ClinicalOrder.objects.filter(department__isnull=True).exclude(status="Cancelled").select_related("consultation__patient"),
+        "editing": definition,
+        "lab_department": lab_department,
+        "lab_definitions": lab_definitions,
+        "lab_edit": lab_edit,
+        "lab_groups": LAB_TEST_GROUPS,
+        "lab_only": False,
+    })
+
 
 
 @login_required(login_url="login")

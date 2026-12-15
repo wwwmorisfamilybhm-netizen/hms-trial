@@ -1,0 +1,400 @@
+{% extends "core/operations_base.html" %}
+{% load static %}
+{% block title %}Clinical Lab Master · Cams HMS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{% static 'css/lab_master.css' %}?v=lab-4">
+{% endblock %}
+
+{% block heading %}
+<div class="lm-head">
+  <div>
+    <div class="lm-kicker">Laboratory · Service master</div>
+    <h1 class="lm-title">Clinical Lab Master</h1>
+    <p class="lm-head-stats">
+      {{ lab_counts.total }} test{{ lab_counts.total|pluralize }} ·
+      {{ lab_counts.parameters }} parameter{{ lab_counts.parameters|pluralize }}
+      {% if lab_counts.duplicates %} · <span class="lm-stat-warn">{{ lab_counts.duplicates }} possible duplicate{{ lab_counts.duplicates|pluralize }}</span>{% endif %}
+    </p>
+  </div>
+  <div class="lm-head-actions">
+    <a class="lm-btn ghost" href="{{ export_url }}">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8M4.5 7 8 10.5 11.5 7M2.5 13h11"/></svg>
+      Export Excel
+    </a>
+    <a class="lm-btn primary" href="{{ new_test_url }}" data-lm-open-form="new">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+      New test{% if default_group %} in {{ default_group }}{% endif %}
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block operations_intro %}{% endblock %}
+
+{% block operations_content %}
+<script>document.documentElement.classList.add("lm-js");</script>
+
+<div class="lm-page" id="lmPage" data-url="{% url 'lab_master' %}">
+  <div class="lm-workspace{% if selected %} has-inspector{% endif %}">
+
+    {# ───────────── Left Rail: Group Navigation & View Mode ───────────── #}
+    <aside class="lm-rail" aria-label="Test groups">
+      <div class="lm-rail-section">
+        <div class="lm-rail-label">View</div>
+        <div class="lm-view-toggle" role="navigation" aria-label="Display mode">
+          {% for mode in view_modes %}
+            <a class="lm-vbtn{% if mode.active %} is-on{% endif %}" href="{{ mode.url }}">{{ mode.label }}</a>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="lm-rail-section">
+        <div class="lm-rail-label">Groups</div>
+        <nav class="lm-rail-nav" aria-label="Filter by test group">
+          {% for pill in group_pills %}
+            <a class="lm-rail-item{% if pill.key == group_filter %} is-on{% endif %}" href="{{ pill.url }}">
+              <span class="lm-rail-name">{{ pill.label }}</span>
+              <span class="lm-rail-count">{{ pill.count }}</span>
+            </a>
+          {% endfor %}
+        </nav>
+      </div>
+    </aside>
+
+    {# ───────────── Center: Catalogue List ───────────── #}
+    <section class="lm-catalogue" aria-label="Test Master">
+      <div class="lm-toolbar" aria-label="Search and filter tests">
+        <form class="lm-search-form" method="get" id="lmSearchForm" role="search">
+          {% if status_filter != 'all' %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+          {% if group_filter %}<input type="hidden" name="group" value="{{ group_filter }}">{% endif %}
+          {% if group_by %}<input type="hidden" name="group_by" value="group">{% endif %}
+          {% if sort != 'name' %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+          <label class="lm-search">
+            <svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.2"/><path d="m12 12 3.5 3.5"/></svg>
+            <input type="search" name="q" id="lmSearchInput" value="{{ search_q }}" placeholder="Search test name, code, or group" autocomplete="off" aria-label="Search laboratory tests">
+            <kbd>/</kbd>
+          </label>
+          <label class="lm-check"><input type="checkbox" name="subs" value="1"{% if include_subtests %} checked{% endif %}> Parameters</label>
+          <button class="lm-btn primary sm" type="submit">Search</button>
+          {% if search_q or include_subtests or status_filter != 'all' or group_filter or group_by %}
+            <a class="lm-btn ghost sm" href="{% url 'lab_master' %}">Reset</a>
+          {% endif %}
+        </form>
+
+        <div class="lm-toolbar-right">
+          <nav class="lm-tabs" aria-label="Filter by status">
+            {% for tab in status_tabs %}
+              <a class="lm-tab{% if tab.key == status_filter %} is-on{% endif %}" href="{{ tab.url }}">{{ tab.label }} <span class="lm-tab-count">{{ tab.count }}</span></a>
+            {% endfor %}
+          </nav>
+          <form class="lm-sort" method="get" id="lmSortForm">
+            {% if search_q %}<input type="hidden" name="q" value="{{ search_q }}">{% endif %}
+            {% if include_subtests %}<input type="hidden" name="subs" value="1">{% endif %}
+            {% if status_filter != 'all' %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+            {% if group_filter %}<input type="hidden" name="group" value="{{ group_filter }}">{% endif %}
+            {% if group_by %}<input type="hidden" name="group_by" value="group">{% endif %}
+            <label for="lmSort">Sort</label>
+            <select id="lmSort" name="sort">
+              {% for option in sort_options %}
+                <option value="{{ option.key }}"{% if option.key == sort %} selected{% endif %}>{{ option.label }}</option>
+              {% endfor %}
+            </select>
+            <button class="lm-btn ghost sm lm-apply" type="submit">Apply</button>
+          </form>
+        </div>
+      </div>
+
+      <form method="post" id="lmBulkForm" hidden>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="lab_bulk">
+        <input type="hidden" name="lab_bulk_action" id="lmBulkAction" value="">
+      </form>
+
+      <div class="lm-bulkbar" id="lmBulkBar" hidden>
+        <span class="lm-bulk-count"><strong id="lmBulkCount">0</strong> selected</span>
+        <button class="lm-btn ghost sm" type="button" data-lm-bulk="enable">Enable</button>
+        <button class="lm-btn ghost sm" type="button" data-lm-bulk="disable">Disable</button>
+        <select id="lmBulkGroup" class="lm-bulk-select" aria-label="Assign test group">
+          <option value="">Ungrouped</option>
+          {% for grp in lab_groups %}
+            <option value="{{ grp }}">{{ grp }}</option>
+          {% endfor %}
+        </select>
+        <button class="lm-btn ghost sm" type="button" data-lm-bulk="set_group">Set group</button>
+        <button class="lm-btn danger sm" type="button" data-lm-bulk="delete">Delete</button>
+        <button class="lm-btn ghost sm" type="button" data-lm-bulk-clear>Clear</button>
+      </div>
+
+      <div class="lm-table-wrap">
+        <table class="lm-table" id="lmTestTable">
+          <thead>
+            <tr>
+              <th scope="col" class="lm-pick"><input type="checkbox" id="lmPickAll" aria-label="Select every test shown"></th>
+              <th scope="col">Test</th>
+              <th scope="col">Group</th>
+              <th scope="col" class="lm-num">Params</th>
+              <th scope="col" class="lm-num">Rate</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="lm-num">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for section in grouped_sections %}
+              {% if group_by and section.name %}
+                <tr class="lm-group-row" data-group-section="{{ section.name }}">
+                  <td class="lm-pick">
+                    <input type="checkbox" data-lm-group-pick="{{ section.name }}" aria-label="Select all tests in {{ section.name }}">
+                  </td>
+                  <td colspan="6">
+                    <button type="button" class="lm-group-toggle" data-lm-group-toggle="{{ section.name }}" aria-expanded="true">
+                      <span class="lm-group-chevron" aria-hidden="true">▾</span>
+                      <span class="lm-group-title">{{ section.name }}</span>
+                      <span class="lm-group-count">{{ section.count }} test{{ section.count|pluralize }}</span>
+                    </button>
+                  </td>
+                </tr>
+              {% endif %}
+              {% for row in section.rows %}
+                <tr class="lm-row{% if not row.definition.is_active %} is-inactive{% endif %}{% if saved_pk == row.definition.pk %} is-fresh{% endif %}{% if selected and selected.pk == row.definition.pk %} is-selected{% endif %}" data-pk="{{ row.definition.pk }}"{% if group_by and section.name %} data-group-member="{{ section.name }}"{% endif %}>
+                  <td class="lm-pick">
+                    <input type="checkbox" name="lab_test" value="{{ row.definition.pk }}" form="lmBulkForm" aria-label="Select {{ row.definition.name }}">
+                  </td>
+                  <td>
+                    <a class="lm-name" href="{{ row.url }}">{{ row.definition.name }}</a>
+                    <div class="lm-meta">
+                      {% if row.code %}<span class="lm-chip code">{{ row.code }}</span>{% endif %}
+                      {% if row.definition.lab_template.specimen %}<span class="lm-chip">{{ row.definition.lab_template.specimen }}</span>{% endif %}
+                      {% if row.definition.lab_template.is_package %}<span class="lm-chip warn">Package</span>{% endif %}
+                      {% if row.definition.lab_template.confidential %}<span class="lm-chip warn">Confidential</span>{% endif %}
+                      {% if row.duplicates %}<span class="lm-chip dup">Possible duplicate of {{ row.duplicates|join:", " }}</span>{% endif %}
+                    </div>
+                  </td>
+                  <td class="lm-group-cell" data-label="Group">
+                    <select class="lm-row-group{% if not row.group %} is-empty{% endif %}" data-lm-row-group data-pk="{{ row.definition.pk }}" aria-label="Group for {{ row.definition.name }}">
+                      <option value="">— Unassigned —</option>
+                      {% for grp in lab_groups %}
+                        <option value="{{ grp }}"{% if row.group == grp %} selected{% endif %}>{{ grp }}</option>
+                      {% endfor %}
+                    </select>
+                  </td>
+                  <td class="lm-num" data-label="Params">{{ row.subtests|length }}</td>
+                  <td class="lm-num" data-label="Rate">₹{{ row.definition.price|floatformat:2 }}</td>
+                  <td>
+                    <span class="lm-status {% if row.definition.is_active %}on{% else %}off{% endif %}" data-lm-status><span class="lm-dot"></span>{% if row.definition.is_active %}Active{% else %}Disabled{% endif %}</span>
+                  </td>
+                  <td class="lm-row-actions">
+                    <a class="lm-icon" href="{{ row.url }}" title="Inspect {{ row.definition.name }}" aria-label="Inspect {{ row.definition.name }}">
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>
+                    </a>
+                    <a class="lm-icon" href="{{ row.edit_url }}" data-lm-open-form="edit" data-pk="{{ row.definition.pk }}" title="Edit {{ row.definition.name }}" aria-label="Edit {{ row.definition.name }}">
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 2.5 13.5 4.5 5.5 12.5 2.5 13.5 3.5 10.5z"/></svg>
+                    </a>
+                    <form method="post" class="lm-inline" data-lm-toggle>
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="lab_toggle">
+                      <input type="hidden" name="lab_test" value="{{ row.definition.pk }}">
+                      <button class="lm-icon" type="submit" data-lm-toggle-btn title="{% if row.definition.is_active %}Disable{% else %}Enable{% endif %} {{ row.definition.name }}" aria-label="{% if row.definition.is_active %}Disable{% else %}Enable{% endif %} {{ row.definition.name }}">
+                        <svg class="lm-when-active" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 3.5v9M10 3.5v9"/></svg>
+                        <svg class="lm-when-inactive" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5l7 4.5-7 4.5z"/></svg>
+                      </button>
+                    </form>
+                    <form method="post" class="lm-inline" data-lm-delete-form data-lm-delete-name="{{ row.definition.name }}">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="lab_delete">
+                      <input type="hidden" name="lab_test" value="{{ row.definition.pk }}">
+                      <button class="lm-icon danger" type="submit" title="Delete {{ row.definition.name }}" aria-label="Delete {{ row.definition.name }}">
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+            {% empty %}
+              <tr>
+                <td class="lm-empty" colspan="7">
+                  <strong>No laboratory tests match{% if search_q %} “{{ search_q }}”{% elif group_filter %} this group{% elif status_filter != 'all' %} this filter{% endif %}.</strong>
+                  {% if search_q %}Try a different spelling, or include parameters in the search.{% else %}Nothing here yet — add the first test.{% endif %}
+                  <div class="lm-empty-actions">
+                    <a class="lm-btn ghost sm" href="{% url 'lab_master' %}">Show all tests</a>
+                    <a class="lm-btn primary sm" href="{{ new_test_url }}" data-lm-open-form="new">New test</a>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <p class="lm-foot">
+        {{ test_rows|length }} test{{ test_rows|length|pluralize }} shown
+        {% if lab_counts.duplicates %} · {{ lab_counts.duplicates }} flagged as possible duplicates{% endif %}
+      </p>
+    </section>
+
+    {# ───────────── Right: Live Test & Parameter Inspector ───────────── #}
+    {% if selected %}
+      <aside class="lm-inspector{% if not selected.is_active %} is-inactive{% endif %}" id="lmDetail" data-pk="{{ selected.pk }}" aria-label="Test inspector">
+        <div class="lm-inspector-head">
+          <div class="lm-inspector-nav">
+            <span class="lm-inspector-kicker">Test Inspector · #{{ selected.pk }}</span>
+            <a class="lm-icon" href="{{ catalogue_url }}" title="Close inspector" aria-label="Close inspector">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+            </a>
+          </div>
+
+          <div class="lm-detail-title">
+            <h2>{{ selected.name }}</h2>
+            {% if selected.lab_template.code %}<span class="lm-chip code">{{ selected.lab_template.code }}</span>{% endif %}
+            {% if selected.lab_template.group %}<span class="lm-chip">{{ selected.lab_template.group }}</span>{% endif %}
+            <span class="lm-status {% if selected.is_active %}on{% else %}off{% endif %}" data-lm-status><span class="lm-dot"></span>{% if selected.is_active %}Active{% else %}Disabled{% endif %}</span>
+            {% if selected.lab_template.is_package %}<span class="lm-chip warn">Package</span>{% endif %}
+            {% if selected.lab_template.confidential %}<span class="lm-chip warn">Confidential</span>{% endif %}
+          </div>
+
+          <p class="lm-detail-sub">
+            ₹{{ selected.price|floatformat:2 }} ·
+            <span id="lmParamCount">{{ subtests|length }} parameter{{ subtests|length|pluralize }}</span>
+          </p>
+
+          <div class="lm-detail-actions">
+            <a class="lm-btn primary sm" href="{{ edit_test_url }}" data-lm-open-form="edit">Edit test</a>
+            <form method="post" class="lm-inline" data-lm-toggle>
+              {% csrf_token %}
+              <input type="hidden" name="action" value="lab_toggle">
+              <input type="hidden" name="lab_test" value="{{ selected.pk }}">
+              <button class="lm-btn ghost sm" type="submit" data-lm-toggle-btn>
+                <span class="lm-when-active">Disable</span>
+                <span class="lm-when-inactive">Enable</span>
+              </button>
+            </form>
+            <form method="post" class="lm-inline" data-lm-delete-form data-lm-delete-name="{{ selected.name }}">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="lab_delete">
+              <input type="hidden" name="lab_test" value="{{ selected.pk }}">
+              <button class="lm-btn danger sm" type="submit">Delete</button>
+            </form>
+          </div>
+        </div>
+
+        <section class="lm-panel" aria-labelledby="lmParamsHeading">
+          <div class="lm-panel-head">
+            <h3 id="lmParamsHeading">Sub Tests <span>report parameters</span></h3>
+            <p class="lm-panel-hint">Edits save on blur · ↑ ↓ reorder · ✕ removes</p>
+          </div>
+
+          <form method="post" id="lmSubTestForm">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="lab_subtest_save">
+            <input type="hidden" name="lab_test" value="{{ selected.pk }}">
+            {% if search_q %}<input type="hidden" name="q" value="{{ search_q }}">{% endif %}
+            {% if include_subtests %}<input type="hidden" name="subs" value="1">{% endif %}
+            {% if status_filter != 'all' %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+            {% if group_filter %}<input type="hidden" name="group" value="{{ group_filter }}">{% endif %}
+            {% if group_by %}<input type="hidden" name="group_by" value="group">{% endif %}
+
+            <div class="lm-params-scroll">
+              <table class="lm-params" id="lmParamsTable">
+                <thead>
+                  <tr>
+                    <th scope="col" class="lm-idx">#</th>
+                    <th scope="col">Sub Test</th>
+                    <th scope="col">Code</th>
+                    <th scope="col">Unit</th>
+                    <th scope="col">Reference</th>
+                    <th scope="col">Low</th>
+                    <th scope="col">High</th>
+                    <th scope="col" class="lm-param-actions-head">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="lmParamsBody">
+                  {% include "core/_lab_subtest_rows.html" %}
+                </tbody>
+                <tfoot>
+                  <tr class="lm-param-add">
+                    <td class="lm-idx">+</td>
+                    <td><input form="lmAddForm" name="sub_new_name" id="lmNewName" placeholder="Add New Sub Test" aria-label="Add New Sub Test" autocomplete="off"></td>
+                    <td><input form="lmAddForm" name="sub_new_code" id="lmNewCode" placeholder="Code" aria-label="New sub test code" autocomplete="off"></td>
+                    <td><input form="lmAddForm" name="sub_new_unit" id="lmNewUnit" placeholder="Unit" aria-label="New sub test unit" autocomplete="off"></td>
+                    <td><input form="lmAddForm" name="sub_new_reference_value" id="lmNewReference" placeholder="Reference" aria-label="New sub test reference value" autocomplete="off"></td>
+                    <td><input form="lmAddForm" name="sub_new_abnormal_low" id="lmNewLow" placeholder="Low" aria-label="New sub test abnormal low" autocomplete="off" inputmode="decimal"></td>
+                    <td><input form="lmAddForm" name="sub_new_abnormal_high" id="lmNewHigh" placeholder="High" aria-label="New sub test abnormal high" autocomplete="off" inputmode="decimal"></td>
+                    <td class="lm-param-actions">
+                      <button class="lm-btn teal sm" form="lmAddForm" type="submit">Add</button>
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <div class="lm-params-foot">
+              <button class="lm-btn primary sm lm-save-all" type="submit">Save all changes</button>
+            </div>
+          </form>
+
+          <form method="post" id="lmAddForm" hidden>
+            {% csrf_token %}
+            <input type="hidden" name="action" value="lab_subtest_add">
+            <input type="hidden" name="lab_test" value="{{ selected.pk }}">
+          </form>
+        </section>
+
+        <details class="lm-facts" open>
+          <summary>
+            <span>Test details &amp; billing</span>
+            <span class="lm-muted">
+              {% if facts %}{{ facts|length }} recorded{% if facts_missing %} · {{ facts_missing }} empty{% endif %}{% else %}Not configured yet{% endif %}
+            </span>
+          </summary>
+          {% if facts %}
+            <dl class="lm-facts-grid">
+              {% for label, value in facts %}
+                <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+              {% endfor %}
+            </dl>
+          {% else %}
+            <p class="lm-muted">Nothing recorded yet. Click “Edit test” to configure specimen, methodology, turnaround and billing.</p>
+          {% endif %}
+        </details>
+      </aside>
+    {% endif %}
+  </div>
+
+  {# ───────────── Test form drawer ───────────── #}
+  <div class="lm-drawer-backdrop" id="lmDrawer"{% if not show_test_form %} hidden{% endif %}>
+    <aside class="lm-drawer" role="dialog" aria-modal="true" aria-labelledby="lmDrawerTitle">
+      <div class="lm-drawer-head">
+        <h2 id="lmDrawerTitle">{% if lab_edit %}Edit test{% else %}New test{% endif %}</h2>
+        <a class="lm-icon" href="{{ close_form_url }}" data-lm-close-form aria-label="Close the test form">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </a>
+      </div>
+      <div class="lm-drawer-body" id="lmDrawerBody">
+        {% if show_test_form %}{% include "core/_lab_test_form.html" %}{% endif %}
+      </div>
+    </aside>
+  </div>
+
+  {# ───────────── Delete confirmation ───────────── #}
+  <div class="lm-modal-backdrop" id="lmDeleteModal" hidden>
+    <div class="lm-modal" role="dialog" aria-modal="true" aria-labelledby="lmDeleteTitle">
+      <h3 id="lmDeleteTitle">Delete this test?</h3>
+      <p>You are about to delete <strong id="lmDeleteName">this test</strong> along with its report parameters and settings.</p>
+      <p class="lm-modal-note">If orders already reference it, the test is disabled instead so patient history stays intact.</p>
+      <form method="post" id="lmDeleteForm">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="lab_delete">
+        <input type="hidden" name="lab_test" id="lmDeletePk" value="">
+        <div class="lm-modal-actions">
+          <button class="lm-btn ghost" type="button" data-lm-close>Cancel</button>
+          <button class="lm-btn danger" type="submit">Delete test</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="lm-toasts" id="lmToasts" aria-live="polite"></div>
+</div>
+
+<script src="{% static 'js/lab_master.js' %}?v=lab-4" defer></script>
+{% endblock %}

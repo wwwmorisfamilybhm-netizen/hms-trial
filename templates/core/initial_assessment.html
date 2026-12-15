@@ -184,11 +184,17 @@
                 <textarea class="ia-complaint-text" rows="2" placeholder="e.g. Fever with chills and body ache">{{ complaint.text }}</textarea>
                 <div class="ia-complaint-meta">
                   <label class="ia-mini">Duration
-                    <select class="ia-complaint-duration">
-                      {% for duration in duration_options %}
-                      <option value="{{ duration }}" {% if complaint.duration == duration %}selected{% endif %}>{{ duration }}</option>
-                      {% endfor %}
-                    </select>
+                    <div class="ia-duration-wrap">
+                      <select class="ia-complaint-duration">
+                        <option value="">—</option>
+                        {% for duration in duration_options %}
+                        <option value="{{ duration }}" {% if complaint.duration == duration %}selected{% endif %}>{{ duration }}</option>
+                        {% endfor %}
+                        <option value="__custom__" {% if complaint.duration and complaint.duration not in duration_options %}selected{% endif %}>Other…</option>
+                      </select>
+                      <input type="text" class="ia-complaint-duration-custom" placeholder="e.g. 3 hours, 45 min"
+                             value="{% if complaint.duration and complaint.duration not in duration_options %}{{ complaint.duration }}{% endif %}" hidden>
+                    </div>
                   </label>
                   <button type="button" class="ia-icon-btn ia-complaint-remove" aria-label="Remove complaint">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -590,11 +596,15 @@
     <textarea class="ia-complaint-text" rows="2" placeholder="Describe another complaint…"></textarea>
     <div class="ia-complaint-meta">
       <label class="ia-mini">Duration
-        <select class="ia-complaint-duration">
-          <option value="">—</option>
-          <option>Few hours</option><option>1 day</option><option>2 days</option><option>3 days</option>
-          <option>1 week</option><option>2 weeks</option><option>1 month</option><option>&gt; 1 month</option>
-        </select>
+        <div class="ia-duration-wrap">
+          <select class="ia-complaint-duration">
+            <option value="">—</option>
+            <option>Few hours</option><option>1 day</option><option>2 days</option><option>3 days</option>
+            <option>1 week</option><option>2 weeks</option><option>1 month</option><option>&gt; 1 month</option>
+            <option value="__custom__">Other…</option>
+          </select>
+          <input type="text" class="ia-complaint-duration-custom" placeholder="e.g. 3 hours, 45 min" hidden>
+        </div>
       </label>
       <button type="button" class="ia-icon-btn ia-complaint-remove" aria-label="Remove complaint">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>

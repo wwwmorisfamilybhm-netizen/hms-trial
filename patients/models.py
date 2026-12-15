@@ -1110,6 +1110,11 @@ class ServiceDefinition(models.Model):
         help_text="Amount charged at the registration desk for this service.",
     )
     is_active = models.BooleanField(default=True)
+    lab_template = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Structured laboratory test-master values used by lab staff.",
+    )
 
     class Meta:
         ordering = ["name"]

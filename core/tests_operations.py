@@ -361,9 +361,20 @@ class ServiceOperationsTests(TestCase):
         self.assertEqual(self.client.post(reverse('opd_order_update',args=[self.order.pk]),{'status':'Completed'}).status_code,404)
         self.assertNotContains(self.client.get(reverse('service_staff_dashboard')),'Test report')
         self.client.force_login(self.technician)
-        for name in ['service_staff_dashboard','service_completed_today','service_reports']:
+        for name in ['service_staff_dashboard','service_my_lab','service_completed_today','service_reports']:
             self.assertEqual(self.client.get(reverse(name)).status_code,200)
         self.assertContains(self.client.get(reverse('opd_service_queue',args=['laboratory'])+f'?order={self.order.pk}'),'Specimen / collection')
+
+    def test_service_my_lab_requires_service_staff_or_admin(self):
+        self.client.force_login(self.pharmacist)
+        self.assertEqual(self.client.get(reverse('service_my_lab')).status_code,403)
+        self.client.force_login(self.technician)
+        session=self.client.session;session['designation']='service_staff';session.save()
+        response=self.client.get(reverse('service_my_lab'))
+        self.assertEqual(response.status_code,200)
+        content=response.content.decode()
+        self.assertLess(content.index('>Dashboard<'),content.index('>My Lab<'))
+        self.assertLess(content.index('>My Lab<'),content.index('>Lab Master<'))
 
     def test_completion_timestamp_does_not_change_on_later_update(self):
         self.client.force_login(self.technician)
@@ -406,6 +417,393 @@ class ServiceOperationsTests(TestCase):
         self.assertContains(self.client.get(reverse('service_setup')),'Unclassified request')
         self.client.post(reverse('service_setup'),{'action':'route','order_id':unknown.pk,'department_id':self.lab.pk})
         unknown.refresh_from_db();self.assertEqual(unknown.department_id,self.lab.pk)
+
+    def test_clinical_lab_master_template_can_be_saved_and_used_by_workstation(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse('service_setup'), {
+            'action': 'lab_save',
+            'lab_name': 'Complete Blood Count',
+            'lab_code': 'CBC',
+            'lab_price': '450',
+            'lab_reference_value': '4.5-11.0',
+            'lab_unit': '10^3/uL',
+            'lab_abnormal_low': '3.0',
+            'lab_abnormal_high': '15.0',
+            'lab_low_value_alert': '2.5',
+            'lab_high_value_alert': '20.0',
+            'lab_methodology': 'Automated',
+            'lab_instrument': 'CBC Analyzer',
+            'lab_specimen': 'Blood',
+            'lab_report_type': 'Normal Print-out',
+            'lab_turnaround_hours': '4',
+            'lab_gst_rate': '0',
+            'lab_enabled': 'on',
+            'lab_billable': 'on',
+        })
+        self.assertEqual(response.status_code, 302)
+        definition = ServiceDefinition.objects.get(name='Complete Blood Count')
+        self.assertEqual(definition.department, self.lab)
+        self.assertEqual(definition.lab_template['code'], 'CBC')
+        self.assertEqual(definition.lab_template['unit'], '10^3/uL')
+        self.assertTrue(definition.lab_template['billable'])
+
+        order = ClinicalOrder.objects.create(
+            consultation=self.consultation,
+            name=definition.name,
+            order_type='laboratory',
+            service_definition=definition,
+        )
+        self.client.force_login(self.technician)
+        page = self.client.get(reverse('opd_service_queue', args=['laboratory']) + '?order=' + str(order.pk))
+        self.assertContains(page, 'Complete Blood Count')
+        self.assertContains(page, '4.5-11.0')
+        page = self.client.post(reverse('opd_order_update', args=[order.pk]), {
+            'status': 'Completed',
+            'priority': 'routine',
+            'assigned_staff': str(self.technician.pk),
+            'specimen_status': 'received',
+            'lab_result_value': '8.2',
+        })
+        self.assertEqual(page.status_code, 302)
+        order.refresh_from_db()
+        self.assertEqual(order.operational_details['lab_result_value'], '8.2')
+        self.assertEqual(order.operational_details['lab_template']['code'], 'CBC')
+
+    def test_service_staff_can_open_lab_master_for_assigned_laboratory(self):
+        self.client.force_login(self.technician)
+        page = self.client.get(reverse('lab_master'))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'Clinical Lab Master')
+        self.assertNotContains(page, 'Orders needing routing')
+
+    def test_service_staff_dashboard_shows_lab_master_card(self):
+        self.client.force_login(self.technician)
+        page = self.client.get(reverse('service_staff_dashboard'))
+        self.assertContains(page, 'Clinical Lab Master')
+        self.assertContains(page, reverse('lab_master'))
+
+    def test_lab_master_subtests_are_added_saved_reordered_deleted_and_exported(self):
+        definition = ServiceDefinition.objects.create(name='Full Blood Count', department=self.lab, price=Decimal('250'))
+        self.client.force_login(self.technician)
+        page = self.client.get(reverse('lab_master'), {'test': definition.pk})
+        self.assertContains(page, 'Test Master')
+        self.assertContains(page, 'Add New Sub Test')
+        self.assertContains(page, 'Full Blood Count')
+
+        response = self.client.post(reverse('lab_master'), {
+            'action': 'lab_subtest_add', 'lab_test': definition.pk, 'sub_new_name': 'Haemoglobin',
+        })
+        self.assertEqual(response.status_code, 302)
+        definition.refresh_from_db()
+        self.assertEqual([row['name'] for row in definition.lab_template['sub_tests']], ['Haemoglobin'])
+
+        # A rejected entry comes back as a message on the page, never as a 500.
+        rejected = self.client.post(reverse('lab_master'), {
+            'action': 'lab_save', 'lab_name': '', 'lab_price': '100',
+        }, follow=True)
+        self.assertEqual(rejected.status_code, 200)
+        self.assertContains(rejected, 'Test name is required')
+        self.client.force_login(self.admin)
+        rejected_admin = self.client.post(reverse('service_setup'), {
+            'action': 'lab_save', 'lab_name': '', 'lab_price': '100',
+        }, follow=True)
+        self.assertEqual(rejected_admin.status_code, 200)
+        self.assertContains(rejected_admin, 'Test name is required')
+        self.client.force_login(self.technician)
+        duplicate = self.client.post(reverse('lab_master'), {
+            'action': 'lab_subtest_add', 'lab_test': definition.pk, 'sub_new_name': 'haemoglobin',
+        }, follow=True)
+        self.assertEqual(duplicate.status_code, 200)
+        self.assertContains(duplicate, 'already a sub test')
+        definition.refresh_from_db()
+        self.assertEqual(len(definition.lab_template['sub_tests']), 1)
+
+        self.client.post(reverse('lab_master'), {
+            'action': 'lab_subtest_save', 'lab_test': definition.pk,
+            'sub_id': ['1'], 'sub_name': ['Haemoglobin'], 'sub_code': ['HB'], 'sub_unit': ['GM/DL'],
+            'sub_reference_value': ['M 13-17'], 'sub_abnormal_low': ['12'], 'sub_abnormal_high': ['18'],
+        })
+        definition.refresh_from_db()
+        row = definition.lab_template['sub_tests'][0]
+        self.assertEqual((row['code'], row['unit'], row['reference_value']), ('HB', 'GM/DL', 'M 13-17'))
+        self.assertContains(self.client.get(reverse('lab_master'), {'test': definition.pk}), 'GM/DL')
+
+        self.client.post(reverse('lab_master'), {
+            'action': 'lab_subtest_add', 'lab_test': definition.pk, 'sub_new_name': 'Total count',
+        })
+        definition.refresh_from_db()
+        self.client.post(reverse('lab_master'), {
+            'action': 'lab_subtest_move', 'lab_test': definition.pk, 'sub_index': '1', 'sub_direction': 'up',
+        })
+        definition.refresh_from_db()
+        self.assertEqual([row['name'] for row in definition.lab_template['sub_tests']], ['Total count', 'Haemoglobin'])
+
+        self.client.post(reverse('lab_master'), {
+            'action': 'lab_subtest_delete', 'lab_test': definition.pk, 'sub_index': '0',
+        })
+        definition.refresh_from_db()
+        self.assertEqual([row['name'] for row in definition.lab_template['sub_tests']], ['Haemoglobin'])
+
+        export = self.client.get(reverse('lab_master'), {'export': 'xlsx'})
+        self.assertEqual(export.status_code, 200)
+        self.assertIn('spreadsheetml', export['Content-Type'])
+        self.assertGreater(len(export.content), 1000)
+
+        # Searching with the sub-test switch finds the parent test by parameter name.
+        self.assertContains(self.client.get(reverse('lab_master'), {'q': 'haemo'}), 'No laboratory tests match')
+        self.assertContains(self.client.get(reverse('lab_master'), {'q': 'haemo', 'subs': '1'}), 'Full Blood Count')
+
+    def test_lab_master_test_can_be_edited_toggled_and_deleted(self):
+        definition = ServiceDefinition.objects.create(
+            name='Lipid Profile', department=self.lab, price=Decimal('600'),
+            lab_template={
+                'code': 'LIPID', 'enabled': True,
+                'sub_tests': [{'id': 1, 'name': 'Total Cholesterol', 'code': 'CHOL'}],
+            },
+        )
+        self.client.force_login(self.technician)
+        page = self.client.get(reverse('lab_master'), {'test': definition.pk})
+        self.assertContains(page, 'Edit test')
+        self.assertContains(page, 'Delete test')
+        self.assertContains(page, 'Total Cholesterol')
+
+        response = self.client.post(reverse('lab_master'), {
+            'action': 'lab_save', 'lab_edit': definition.pk,
+            'lab_name': 'Lipid Profile', 'lab_code': 'LIPID', 'lab_price': '700',
+            'lab_gst_rate': '5', 'lab_enabled': 'on',
+        })
+        self.assertEqual(response.status_code, 302)
+        definition.refresh_from_db()
+        self.assertEqual(definition.price, Decimal('700'))
+        self.assertEqual(definition.lab_template['gst_rate'], '5')
+        # Editing the master record must not wipe its report parameters.
+        self.assertEqual([row['name'] for row in definition.lab_template['sub_tests']], ['Total Cholesterol'])
+
+        response = self.client.post(reverse('lab_master'), {'action': 'lab_toggle', 'lab_test': definition.pk})
+        self.assertEqual(response.status_code, 302)
+        definition.refresh_from_db()
+        self.assertFalse(definition.is_active)
+        self.assertFalse(definition.lab_template['enabled'])
+        self.assertContains(self.client.get(reverse('lab_master'), {'status': 'inactive'}), 'Lipid Profile')
+
+        response = self.client.post(reverse('lab_master'), {'action': 'lab_delete', 'lab_test': definition.pk})
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(ServiceDefinition.objects.filter(pk=definition.pk).exists())
+
+    def test_lab_master_delete_disables_instead_when_orders_reference_the_test(self):
+        definition = ServiceDefinition.objects.create(
+            name='Serum Creatinine', department=self.lab, price=Decimal('120'),
+            lab_template={'enabled': True},
+        )
+        ClinicalOrder.objects.create(
+            consultation=self.consultation,
+            name=definition.name,
+            order_type='laboratory',
+            service_definition=definition,
+        )
+        self.client.force_login(self.technician)
+        response = self.client.post(reverse('lab_master'), {'action': 'lab_delete', 'lab_test': definition.pk})
+        self.assertEqual(response.status_code, 302)
+        definition.refresh_from_db()
+        self.assertTrue(ServiceDefinition.objects.filter(pk=definition.pk).exists())
+        self.assertFalse(definition.is_active)
+        self.assertFalse(definition.lab_template['enabled'])
+
+    def test_service_setup_lab_save_keeps_existing_sub_tests(self):
+        definition = ServiceDefinition.objects.create(
+            name='Widal Test', department=self.lab, price=Decimal('200'),
+            lab_template={
+                'code': 'WIDAL', 'enabled': True,
+                'sub_tests': [{'id': 1, 'name': 'S. Typhi O', 'code': 'STO'}],
+            },
+        )
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse('service_setup'), {
+            'action': 'lab_save', 'lab_edit': definition.pk,
+            'lab_name': 'Widal Test', 'lab_price': '250', 'lab_gst_rate': '0', 'lab_enabled': 'on',
+        })
+        self.assertEqual(response.status_code, 302)
+        definition.refresh_from_db()
+        self.assertEqual(definition.price, Decimal('250'))
+        self.assertEqual([row['name'] for row in definition.lab_template['sub_tests']], ['S. Typhi O'])
+
+    def test_lab_master_updates_one_parameter_row_and_answers_json(self):
+        definition = ServiceDefinition.objects.create(
+            name='Renal Panel', department=self.lab, price=Decimal('900'),
+            lab_template={
+                'code': 'RENAL', 'enabled': True,
+                'sub_tests': [
+                    {'id': 1, 'name': 'Urea', 'code': 'UREA', 'unit': 'mg/dL'},
+                    {'id': 2, 'name': 'Creatinine', 'code': 'CREAT', 'unit': 'mg/dL'},
+                ],
+            },
+        )
+        self.client.force_login(self.technician)
+        ajax = {'x-requested-with': 'XMLHttpRequest'}
+        response = self.client.post(reverse('lab_master'), {
+            'action': 'lab_subtest_update', 'lab_test': definition.pk, 'sub_id': '2',
+            'sub_name': 'Creatinine', 'sub_code': 'CREAT', 'sub_unit': 'mg/dL',
+            'sub_reference_value': '0.6-1.2', 'sub_abnormal_low': '0.5', 'sub_abnormal_high': '1.4',
+        }, headers=ajax)
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload['ok'])
+        self.assertIn('Saved', payload['message'])
+        self.assertIn('0.6-1.2', payload['rows_html'])
+        definition.refresh_from_db()
+        rows = definition.lab_template['sub_tests']
+        # Only the edited row changes, and the order is preserved.
+        self.assertEqual([row['name'] for row in rows], ['Urea', 'Creatinine'])
+        self.assertEqual(rows[1]['reference_value'], '0.6-1.2')
+        self.assertEqual(rows[0]['reference_value'], '')
+
+        # A rejected row edit answers 400 with a message instead of a 500 page.
+        rejected = self.client.post(reverse('lab_master'), {
+            'action': 'lab_subtest_update', 'lab_test': definition.pk, 'sub_id': '2',
+            'sub_name': 'Urea', 'sub_code': 'CREAT',
+        }, headers=ajax)
+        self.assertEqual(rejected.status_code, 400)
+        self.assertFalse(rejected.json()['ok'])
+        self.assertIn('already a sub test', rejected.json()['error'])
+        definition.refresh_from_db()
+        self.assertEqual([row['name'] for row in definition.lab_template['sub_tests']], ['Urea', 'Creatinine'])
+
+    def test_lab_master_bulk_actions_and_duplicate_flags(self):
+        # The catalogue is seeded by migration, so use names nothing else can match.
+        first = ServiceDefinition.objects.create(name='Q1 Panel Alpha (QPA)', department=self.lab, price=Decimal('60'))
+        second = ServiceDefinition.objects.create(name='q1 panel alpha (QPA)', department=self.lab, price=Decimal('70'))
+        third = ServiceDefinition.objects.create(name='Q1 Panel Beta', department=self.lab, price=Decimal('600'))
+        self.client.force_login(self.technician)
+        ajax = {'x-requested-with': 'XMLHttpRequest'}
+
+        page = self.client.get(reverse('lab_master'), {'q': 'Q1 Panel'})
+        self.assertContains(page, 'Possible duplicate of')
+        rows = {row['definition'].pk: row for row in page.context['test_rows']}
+        self.assertEqual(rows[first.pk]['duplicates'], [second.name])
+        self.assertEqual(rows[second.pk]['duplicates'], [first.name])
+        self.assertEqual(rows[third.pk]['duplicates'], [])
+        self.assertContains(page, 'flagged as possible duplicates')
+
+        response = self.client.post(reverse('lab_master'), {
+            'action': 'lab_bulk', 'lab_bulk_action': 'disable',
+            'lab_test': [first.pk, second.pk],
+        }, headers=ajax)
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload['ok'])
+        self.assertEqual({row['pk'] for row in payload['results']}, {first.pk, second.pk})
+        first.refresh_from_db(); second.refresh_from_db(); third.refresh_from_db()
+        self.assertFalse(first.is_active)
+        self.assertFalse(second.is_active)
+        self.assertTrue(third.is_active)
+
+        response = self.client.post(reverse('lab_master'), {
+            'action': 'lab_bulk', 'lab_bulk_action': 'delete', 'lab_test': [first.pk, third.pk],
+        }, headers=ajax)
+        self.assertTrue(response.json()['ok'])
+        self.assertFalse(ServiceDefinition.objects.filter(pk__in=[first.pk, third.pk]).exists())
+        self.assertTrue(ServiceDefinition.objects.filter(pk=second.pk).exists())
+
+        empty = self.client.post(reverse('lab_master'), {
+            'action': 'lab_bulk', 'lab_bulk_action': 'delete', 'lab_test': [],
+        }, headers=ajax)
+        self.assertEqual(empty.status_code, 400)
+        self.assertIn('Select at least one test', empty.json()['error'])
+
+    def test_lab_master_edit_link_opens_the_edited_test_and_serves_the_form_partial(self):
+        first = ServiceDefinition.objects.create(
+            name='Zeta Check Alpha', department=self.lab, price=Decimal('400'),
+            lab_template={'code': 'ZCA', 'enabled': True},
+        )
+        second = ServiceDefinition.objects.create(
+            name='Zeta Check Beta', department=self.lab, price=Decimal('300'),
+            lab_template={'code': 'ZCB', 'enabled': True},
+        )
+        self.client.force_login(self.technician)
+
+        page = self.client.get(reverse('lab_master'), {'lab_edit': second.pk})
+        self.assertEqual(page.context['selected'].pk, second.pk)
+        self.assertEqual(page.context['lab_edit'].pk, second.pk)
+        self.assertContains(page, 'Test ID #%s' % second.pk)
+
+        by_rate = self.client.get(reverse('lab_master'), {'q': 'Zeta Check', 'sort': '-price'})
+        self.assertEqual([row['definition'].pk for row in by_rate.context['test_rows']], [first.pk, second.pk])
+
+        partial = self.client.get(reverse('lab_master'), {'partial': 'form', 'lab_edit': second.pk})
+        self.assertContains(partial, 'name="lab_name" value="Zeta Check Beta"')
+        self.assertContains(partial, 'name="lab_edit" value="%s"' % second.pk)
+        blank = self.client.get(reverse('lab_master'), {'partial': 'form', 'lab_new': '1'})
+        self.assertContains(blank, 'Create mode')
+        self.assertNotContains(blank, 'name="lab_edit"')
+
+    def test_lab_master_group_filter_grouping_and_bulk_assign(self):
+        self.client.force_login(self.technician)
+        self.assertEqual(
+            self.client.post(reverse('lab_master'), {
+                'action': 'lab_save',
+                'lab_name': 'CBC Group Test',
+                'lab_code': 'CBCG',
+                'lab_group': 'Haematology',
+                'lab_price': '300',
+                'lab_enabled': 'on',
+                'lab_billable': 'on',
+            }).status_code,
+            302,
+        )
+        cbc = ServiceDefinition.objects.get(name='CBC Group Test')
+        self.assertEqual(cbc.lab_template['group'], 'Haematology')
+
+        biochem = ServiceDefinition.objects.create(
+            name='LFT Group Test', department=self.lab, price=500, is_active=True,
+            lab_template={'code': 'LFTG', 'group': 'Biochemistry', 'enabled': True},
+        )
+        ungrouped = ServiceDefinition.objects.create(
+            name='Misc Group Test', department=self.lab, price=150, is_active=True,
+            lab_template={'code': 'MISCG', 'enabled': True},
+        )
+
+        haem_only = self.client.get(reverse('lab_master'), {'group': 'Haematology'})
+        haem_names = [row['definition'].name for row in haem_only.context['test_rows']]
+        self.assertIn('CBC Group Test', haem_names)
+        self.assertNotIn('LFT Group Test', haem_names)
+        self.assertNotIn('Misc Group Test', haem_names)
+
+        ungrouped_only = self.client.get(reverse('lab_master'), {'group': '__ungrouped__'})
+        ungrouped_names = [row['definition'].name for row in ungrouped_only.context['test_rows']]
+        self.assertIn('Misc Group Test', ungrouped_names)
+        self.assertNotIn('CBC Group Test', ungrouped_names)
+        self.assertNotIn('LFT Group Test', ungrouped_names)
+
+        grouped = self.client.get(reverse('lab_master'), {'group_by': 'group'})
+        section_names = [section['name'] for section in grouped.context['grouped_sections']]
+        self.assertIn('Haematology', section_names)
+        self.assertIn('Biochemistry', section_names)
+        self.assertIn('Ungrouped', section_names)
+        self.assertLess(section_names.index('Haematology'), section_names.index('Biochemistry'))
+        self.assertLess(section_names.index('Biochemistry'), section_names.index('Ungrouped'))
+
+        bulk_resp = self.client.post(reverse('lab_master'), {
+            'action': 'lab_bulk',
+            'lab_bulk_action': 'set_group',
+            'lab_bulk_group': 'Haematology',
+            'lab_test': [ungrouped.pk, biochem.pk],
+        })
+        self.assertEqual(bulk_resp.status_code, 302)
+        ungrouped.refresh_from_db()
+        biochem.refresh_from_db()
+        self.assertEqual(ungrouped.lab_template['group'], 'Haematology')
+        self.assertEqual(biochem.lab_template['group'], 'Haematology')
+
+        inline_resp = self.client.post(
+            reverse('lab_master'),
+            {'action': 'lab_set_group', 'lab_test': ungrouped.pk, 'lab_group': 'Biochemistry'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(inline_resp.status_code, 200)
+        self.assertTrue(inline_resp.json()['ok'])
+        ungrouped.refresh_from_db()
+        self.assertEqual(ungrouped.lab_template['group'], 'Biochemistry')
+        self.assertTrue(any(p['key'] == 'Haematology' for p in grouped.context['group_pills']))
 
     def test_administrator_assigns_departments_using_staff_form(self):
         self.client.force_login(self.admin)

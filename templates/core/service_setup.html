@@ -1,6 +1,24 @@
 {% extends "core/operations_base.html" %}
 {% block operations_intro %}Maintain the priced service catalogue, tag radiology studies by modality, and route any historical orders that have no department.{% endblock %}
 {% block operations_content %}
+<div class="ops-card" style="margin-bottom:16px;">
+  {% include "core/_lab_test_form.html" %}
+  <h3 style="margin-top:18px;">Laboratory tests</h3>
+  <ul class="ops-list">
+    {% for definition in lab_definitions %}
+      <li>
+        <a href="?lab_edit={{ definition.pk }}">{{ definition.name }}</a>
+        {% if definition.lab_template.code %} · {{ definition.lab_template.code }}{% endif %}
+        {% if definition.lab_template.unit %} · {{ definition.lab_template.unit }}{% endif %}
+        · ₹{{ definition.price|floatformat:2 }}
+        {% if not definition.is_active %} · Disabled{% endif %}
+      </li>
+    {% empty %}
+      <li class="ops-empty">No laboratory tests configured yet.</li>
+    {% endfor %}
+  </ul>
+</div>
+{% if not lab_only %}
 <div class="ops-grid">
   <section class="ops-card">
     <h2>{% if editing %}Edit service{% else %}Add service{% endif %}</h2>
@@ -55,4 +73,5 @@
     </ul>
   </section>
 </div>
+{% endif %}
 {% endblock %}

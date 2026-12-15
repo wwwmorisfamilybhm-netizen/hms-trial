@@ -1,4 +1,4 @@
-{% load static %}
+{% load static tz %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,8 +7,8 @@
   <title>{% block title %}Cams HMS{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Manrope:wght@800&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261210-sidebar-calendar">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Manrope:wght@800&amp;family=Nunito:wght@800&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261210-registration-clock-am-pm">
   <link rel="stylesheet" href="{% static 'css/mindbloom.css' %}?v=20261102d">
   <link rel="stylesheet" href="{% static 'css/nurse_portal.css' %}?v=nursing-desk-5-shell">
   {% block page_styles %}{% endblock %}
@@ -125,7 +125,6 @@
         </a>
       {% elif request.session.designation == 'doctor' %}
         <!-- Doctor branch -->
-        <a href="{% url 'doctor_inpatient' %}" class="nav-item"><span class="nav-label">Inpatient</span></a>
         <a href="{% url 'dashboard' %}" class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
           <span class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -184,6 +183,8 @@
       {% elif request.session.designation == 'service_staff' %}
         <div class="nav-section-label">Service Departments</div>
         <a href="{% url 'service_staff_dashboard' %}" class="nav-item {% if request.resolver_match.url_name == 'service_staff_dashboard' %}active{% endif %}"><span class="nav-icon">▦</span><span class="nav-label">Dashboard</span></a>
+        <a href="{% url 'service_my_lab' %}" class="nav-item {% if request.resolver_match.url_name == 'service_my_lab' %}active{% endif %}"><span class="nav-icon">◈</span><span class="nav-label">My Lab</span></a>
+        <a href="{% url 'lab_master' %}" class="nav-item {% if request.resolver_match.url_name == 'lab_master' %}active{% endif %}"><span class="nav-icon">⚗</span><span class="nav-label">Lab Master</span></a>
         {% for department in request.user.profile.service_departments.all %}
         <a href="{% url 'opd_service_queue' department.slug %}" class="nav-item {% if request.resolver_match.kwargs.service == department.slug %}active{% endif %}"><span class="nav-icon">◉</span><span class="nav-label">{{ department.name }}</span></a>
         {% endfor %}
@@ -389,6 +390,14 @@
       {% endblock %}
 
       <div class="topbar-right">
+        {% if request.session.designation == 'registration_desk' or request.user.profile.designation == 'registration_desk' or request.resolver_match.url_name == 'reception_dashboard' or request.resolver_match.url_name == 'registration_desk' or request.resolver_match.url_name == 'registration_desk_new' or request.resolver_match.url_name == 'emergency_registration' or request.resolver_match.url_name == 'bill_command_center' or request.resolver_match.url_name == 'pharmacy_billing' or request.resolver_match.url_name == 'lab_billing' or request.resolver_match.url_name == 'general_billing' or request.resolver_match.url_name == 'ip_billing' %}
+          {% get_current_timezone as clock_timezone %}
+          {% now "h:i:s A" as clock_time %}
+          <span class="registration-clock" data-registration-clock data-time-zone="{{ clock_timezone }}" title="Current time ({{ clock_timezone }})">
+            <span class="registration-clock-digits">{{ clock_time|slice:":8" }}</span>
+            <span class="registration-clock-period">{{ clock_time|slice:"9:" }}</span>
+          </span>
+        {% endif %}
         <div class="user-menu">
           <button type="button" class="user-trigger" id="userTrigger" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
             <span class="user-avatar">
@@ -463,6 +472,32 @@
 
 <script src="{% static 'js/refresh-logout.js' %}"></script>
 <script src="{% static 'js/autofill-guard.js' %}"></script>
+<script>
+  (function () {
+    const clock = document.querySelector("[data-registration-clock]");
+    if (!clock) return;
+
+    const digits = clock.querySelector(".registration-clock-digits");
+    const period = clock.querySelector(".registration-clock-period");
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: clock.dataset.timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h12"
+    });
+
+    function tick() {
+      const now = new Date();
+      const [time, dayPeriod] = formatter.format(now).split(/\s+/);
+      digits.textContent = time;
+      period.textContent = dayPeriod;
+      window.setTimeout(tick, 1000 - now.getMilliseconds());
+    }
+
+    tick();
+  })();
+</script>
 <script>
   (function () {
     var trigger = document.getElementById("opdToolsTrigger");

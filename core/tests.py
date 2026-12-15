@@ -53,12 +53,14 @@ class DoctorConsultationTests(TestCase):
         self.assertContains(response, "Anita Sharma")
 
     def test_doctor_consultation_patient_workspace(self):
-        """Test consultation workstation renders the six-step doctor workflow."""
+        """Test consultation workstation renders the seven-step doctor workflow."""
         url = reverse("doctor_consultation") + f"?patient={self.patient.pk}"
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Anita Sharma")
         self.assertContains(response, "Assessment")
+        self.assertContains(response, 'data-panel="reports" hidden')
+        self.assertContains(response, "Next: Reports &amp; Review →")
         self.assertContains(response, "Prescription")
         self.assertContains(response, "Hospital Formulary")
 
@@ -459,8 +461,8 @@ class OpdAssistantAccessTests(TestCase):
         self.client.login(username="opd_mindbloom_user", password="password123")
         response = self.client.get(reverse("opd_assistant_dashboard"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "mb-bento")
-        self.assertContains(response, "Outpatient Flow &amp; Capacity Overview")
+        self.assertContains(response, "od-home")
+        self.assertContains(response, "OPD Patient Flow Register")
         self.assertContains(response, "On-Duty Doctors")
 
         self.assertNotContains(response, "opd-triage-card")

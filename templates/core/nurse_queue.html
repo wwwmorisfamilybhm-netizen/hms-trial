@@ -3,12 +3,17 @@
 
 {% block title %}Assessment Queue — OPD Desk{% endblock %}
 
+{% block page_styles %}
+<link rel="stylesheet" href="{% static 'css/nurse_queue_clay.css' %}?v=2">
+{% endblock %}
+
+{% block body_class %}np-clay{% endblock %}
+
 {% block heading %}
 <div class="np-head np-head-queue">
   <div class="np-head-main">
     <div class="np-kicker">OPD Desk · Assessment Queue</div>
     <h1 class="np-title">Assessment Queue</h1>
-    <p class="np-sub">Every visit waiting for or in initial assessment, ordered emergency first, then urgent, then by arrival.</p>
   </div>
 
   <div class="np-head-kpis" role="region" aria-label="Assessment Queue KPI Summary">

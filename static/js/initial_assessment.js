@@ -159,11 +159,19 @@
     if (!row) { return null; }
     var textarea = row.querySelector(".ia-complaint-text");
     var duration = row.querySelector(".ia-complaint-duration");
+    var custom = row.querySelector(".ia-complaint-duration-custom");
     var removeBtn = row.querySelector(".ia-complaint-remove");
 
     if (data) {
       textarea.value = data.text || "";
-      if (data.duration) { duration.value = data.duration; }
+      if (data.duration) {
+        if (duration && Array.from(duration.options).some(function (o) { return o.value === data.duration; })) {
+          duration.value = data.duration;
+        } else if (duration) {
+          duration.value = "__custom__";
+          if (custom) { custom.hidden = false; custom.value = data.duration; }
+        }
+      }
     }
 
     removeBtn.addEventListener("click", function () {
@@ -193,16 +201,43 @@
 
     container.addEventListener("input", function (e) {
       if (e.target && e.target.classList.contains("ia-complaint-text")) { updateSummary(); }
+      if (e.target && e.target.classList.contains("ia-complaint-duration-custom")) { updateSummary(); }
     });
+
+    container.addEventListener("change", function (e) {
+      if (e.target && e.target.classList.contains("ia-complaint-duration")) {
+        syncDurationControls(e.target.closest(".ia-complaint-row"));
+        updateSummary();
+      }
+    });
+  }
+
+  function syncDurationControls(row) {
+    if (!row) { return; }
+    var select = row.querySelector(".ia-complaint-duration");
+    var custom = row.querySelector(".ia-complaint-duration-custom");
+    if (!select || !custom) { return; }
+    var isCustom = select.value === "__custom__";
+    custom.hidden = !isCustom;
+    if (isCustom && !custom.value) { custom.focus(); }
+  }
+
+  function effectiveDuration(row) {
+    var select = row.querySelector(".ia-complaint-duration");
+    if (!select || !select.value) { return ""; }
+    if (select.value === "__custom__") {
+      var custom = row.querySelector(".ia-complaint-duration-custom");
+      return custom ? String(custom.value || "").trim() : "";
+    }
+    return select.value;
   }
 
   function collectComplaints() {
     return $$(".ia-complaint-text").map(function (textarea) {
       var row = textarea.closest(".ia-complaint-row");
-      var duration = row ? row.querySelector(".ia-complaint-duration") : null;
       return {
         text: String(textarea.value || "").trim(),
-        duration: duration ? String(duration.value || "").trim() : ""
+        duration: row ? effectiveDuration(row) : ""
       };
     }).filter(function (row) { return row.text !== ""; });
   }

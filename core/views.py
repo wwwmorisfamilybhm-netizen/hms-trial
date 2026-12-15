@@ -4197,6 +4197,14 @@ DURATION_OPTIONS = [
     "1 week", "2 weeks", "1 month", "> 1 month",
 ]
 
+#: Manually entered durations (the "Other…" option) are free text; a bracket
+#: suffix is treated as a duration when it looks like one, so complaints whose
+#: text merely mentions something in brackets are not mis-split.
+_DURATION_HINT_RE = _re.compile(
+    r"\d|[a-z]*\s*(hours?|hrs?|minutes?|mins?|days?|weeks?|months?|years?)\b",
+    _re.IGNORECASE,
+)
+
 _COMPLAINT_RE = _re.compile(r"^(.*?)\s*\(([^()]*)\)\s*$")
 
 
@@ -4233,7 +4241,9 @@ def _parse_complaints(raw):
         if not line:
             continue
         match = _COMPLAINT_RE.match(line)
-        if match and match.group(2) in DURATION_OPTIONS:
+        if match and (
+            match.group(2) in DURATION_OPTIONS or _DURATION_HINT_RE.search(match.group(2))
+        ):
             rows.append({"text": match.group(1).strip(), "duration": match.group(2)})
         else:
             rows.append({"text": line, "duration": ""})
