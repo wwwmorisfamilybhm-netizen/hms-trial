@@ -7,7 +7,7 @@ from django.utils import timezone
 from django.core.management import call_command
 
 from core.models import UserProfile
-from patients.models import Patient, PatientBill, OPDReferral, ConsultationSession, ClinicalOrder, OPDAuditEvent, InitialAssessment, PrescriptionItem
+from patients.models import Patient, PatientBill, OPDReferral, ConsultationSession, ClinicalOrder, OPDAuditEvent, InitialAssessment, PrescriptionItem, Medicine
 
 User = get_user_model()
 
@@ -62,7 +62,7 @@ class DoctorConsultationTests(TestCase):
         self.assertContains(response, 'data-panel="reports" hidden')
         self.assertContains(response, "Next: Reports &amp; Review →")
         self.assertContains(response, "Prescription")
-        self.assertContains(response, "Hospital Formulary")
+        self.assertContains(response, "Pharmacy catalogue")
 
     def test_workspace_renders_unassigned_nurse_task(self):
         """An open task without an assignee must not crash the open-tasks table."""
@@ -78,13 +78,31 @@ class DoctorConsultationTests(TestCase):
         self.assertContains(response, "Unassigned")
 
     def test_drug_search_api(self):
-        """Test drug search endpoint returns filtered formulary items."""
-        url = reverse("drug_search_api") + "?q=paracetamol"
-        response = self.client.get(url)
+        """Doctor search returns active pharmacy catalogue medicines only."""
+        active = Medicine.objects.create(
+            name="Paracetamol 500 mg Tablet", generic_name="Paracetamol",
+            strength="500 mg", category="Analgesics", is_active=True)
+        Medicine.objects.create(
+            name="Paracetamol Retired Syrup", generic_name="Paracetamol",
+            strength="250 mg", is_active=False)
+        response = self.client.get(reverse("drug_search_api"), {"q": "paracetamol"})
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertTrue(data.get("ok"))
-        self.assertTrue(any("Paracetamol" in d["name"] for d in data.get("drugs", [])))
+        self.assertEqual([d["name"] for d in data["drugs"]], ["Paracetamol 500 mg Tablet"])
+        self.assertEqual(data["drugs"][0]["id"], active.pk)
+        self.assertEqual(data["drugs"][0]["dose"], "500 mg")
+
+        # A name that only existed in the old hardcoded list is not offered;
+        # the doctor types it manually instead.
+        response = self.client.get(reverse("drug_search_api"), {"q": "ibuprofen"})
+        self.assertEqual(response.json()["drugs"], [])
+
+        # Category filter applies to catalogue categories.
+        response = self.client.get(reverse("drug_search_api"), {"cat": "Analgesics"})
+        self.assertEqual([d["id"] for d in response.json()["drugs"]], [active.pk])
+        response = self.client.get(reverse("drug_search_api"), {"cat": "Antibiotics"})
+        self.assertEqual(response.json()["drugs"], [])
 
     def test_icd10_search_api(self):
         """Test ICD-10 search endpoint."""
@@ -1037,7 +1055,7 @@ class ServiceDesignationAccessTests(TestCase):
         dashboard = self.client.get(reverse("pharmacy_dashboard"))
         self.assertEqual(dashboard.status_code, 200)
         self.assertContains(dashboard, "Pharmacy overview")
-        self.assertContains(dashboard, "Pending prescriptions")
+        self.assertContains(dashboard, "Dispense medicines")
         self.assertContains(self.client.get(reverse("pharmacy_queue")), "Prescription worklist")
         self.assertEqual(self.client.get(reverse("opd_service_queue", args=["pharmacy"])).status_code, 200)
         self.assertEqual(self.client.get(reverse("opd_service_queue", args=["laboratory"])).status_code, 403)

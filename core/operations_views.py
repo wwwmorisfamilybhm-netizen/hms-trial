@@ -28,11 +28,12 @@ from patients.models import (
 )
 from .operations import (
     require_pharmacy, require_admin, is_admin, designation, scoped_orders, receive_stock, adjust_stock,
-    reserve_issue, cancel_issue, handover_issue, reallocate_issue, cancel_prescription, update_batch_prices,
+    reserve_issue, cancel_issue, handover_issue, dispense_prescription, reallocate_issue, cancel_prescription, update_batch_prices,
     set_bill_status, event, pharmacy_audit, usable_batches, batch_usable_quantity,
     create_sale, cancel_sale, receive_purchase, create_patient_return, release_quarantine,
     hold_quarantine, record_damage, transfer_stock, return_to_supplier, settle_patient_return,
     record_purchase_order, receive_ordered_purchase, set_purchase_line_details,
+    prescription_medicine_score,
 )
 from .operations_forms import (
     MedicineForm, BatchPriceForm, ReceiptForm, AdjustmentForm, ServiceDefinitionForm, ReportForm,
@@ -159,14 +160,29 @@ def prescription_preparation(selected, post_data=None):
     medicines = stocked_medicines(timezone.localdate())
     if all(rx.medicine_id for rx in rows):
         medicines = medicines.filter(pk__in=[rx.medicine_id for rx in rows])
-    stock_by_id = {}
-    catalogue = {}
-    for medicine in medicines:
-        stock_by_id[medicine.pk] = medicine.usable
-        catalogue.setdefault(" ".join(medicine.name.casefold().split()), []).append(medicine)
+    medicine_list = list(medicines)
+    stock_by_id = {medicine.pk: medicine.usable for medicine in medicine_list}
     for rx in rows:
-        rx.matches = catalogue.get(" ".join(rx.medicine_name.casefold().split()), [])
+        # Exact catalogue name first, then generic+strength matches (e.g. the
+        # doctor wrote “Paracetamol 650 mg”, the catalogue holds “Dolo 650”).
+        scored = [
+            (prescription_medicine_score(rx.medicine_name, rx.dose, medicine), medicine)
+            for medicine in medicine_list
+        ]
+        rx.match_scores = {medicine.pk: score for score, medicine in scored}
+        rx.matches = [
+            medicine for score, medicine in sorted(
+                (item for item in scored if item[0] >= 70),
+                key=lambda item: (-item[0], -(item[1].usable or 0), item[1].name),
+            )[:5]
+        ]
         rx.selected_match = post_data.get(f"medicine_{rx.pk}", "")
+        # Auto-select only exact / generic+same-strength matches; looser
+        # generic-only matches stay as suggestions in the picker.
+        if not rx.medicine_id and rx.matches and not rx.selected_match:
+            best = rx.matches[0]
+            if rx.match_scores.get(best.pk, 0) >= 80:
+                rx.selected_match = str(best.pk)
         rx.entered_quantity = post_data.get(f"quantity_{rx.pk}", "0")
         stock = stock_by_id.get(rx.medicine_id, 0)
         if not rx.medicine_id:
@@ -181,6 +197,169 @@ def prescription_preparation(selected, post_data=None):
         for rx in rows
     )
     return rows, can_prepare
+
+
+def _dispense_search_visits(query):
+    visits = ConsultationSession.objects.select_related("patient", "doctor").exclude(status="cancelled")
+    for term in query.split():
+        visits = visits.filter(
+            Q(patient__first_name__icontains=term)
+            | Q(patient__second_name__icontains=term)
+            | Q(patient__last_name__icontains=term)
+            | Q(patient__uhid__icontains=term)
+            | Q(patient__phone__icontains=term)
+            | Q(visit_token__icontains=term)
+        )
+    return visits
+
+
+def _dispense_active_detail(group):
+    """Medicine-level rows for the selected individual only (queue stays light)."""
+    preparations = []
+    for items in group["preparations"].values():
+        consultation = items[0].consultation
+        rows, _ = prescription_preparation(consultation)
+        wanted = {rx.pk for rx in items}
+        rows = [rx for rx in rows if rx.pk in wanted]
+        for rx in rows:
+            if not rx.medicine_id and rx.selected_match:
+                chosen = next(
+                    (medicine for medicine in rx.matches if str(medicine.pk) == rx.selected_match),
+                    None,
+                )
+                if chosen is not None:
+                    rx.available_stock = chosen.usable
+            rx.dispense_limit = min(rx.remaining_quantity, 9999)
+            if rx.available_stock is not None:
+                rx.dispense_limit = min(rx.dispense_limit, rx.available_stock)
+            rx.can_dispense_row = bool(
+                rx.prescribed_quantity
+                and rx.dispense_limit
+                and (rx.medicine_id or rx.selected_match)
+                and rx.dispense_status not in ("cancelled", "dispensed")
+            )
+            rx.prepare_limit = rx.dispense_limit
+            rx.can_prepare_row = rx.can_dispense_row
+        preparations.append({
+            "consultation": consultation,
+            "rows": rows,
+            "can_dispense": any(rx.can_dispense_row for rx in rows),
+            "request_key": uuid4(),
+        })
+    pending_pharmacy = PatientBill.objects.filter(
+        patient=group["patient"],
+        status=PatientBill.Status.PENDING,
+        source=PatientBill.Source.PHARMACY,
+    ).order_by("-created_at", "-pk")
+    pending_pharmacy_count = pending_pharmacy.count()
+    pending_pharmacy_total = sum(
+        (bill.amount_due for bill in pending_pharmacy), Decimal("0")
+    )
+    other_dues = list(
+        PatientBill.objects.filter(
+            patient=group["patient"], status=PatientBill.Status.PENDING
+        ).exclude(source=PatientBill.Source.PHARMACY)
+    )
+    return {
+        "patient": group["patient"],
+        "doctor": group["doctor"],
+        "visit_tokens": group["visit_tokens"],
+        "preparations": preparations,
+        "pending_pharmacy_bills": list(pending_pharmacy[:5]),
+        "pending_pharmacy_count": pending_pharmacy_count,
+        "pending_pharmacy_total": pending_pharmacy_total,
+        "other_dues_count": len(other_dues),
+        "other_dues_total": sum((bill.amount_due for bill in other_dues), Decimal("0")),
+    }
+
+
+def dispense_command(query="", patient_id=None):
+    """Single "to dispense" queue of patients with released medicines left.
+
+    Patients with released prescription items still carrying unreserved and
+    undispensed quantity are grouped by individual (patient). Today's arrivals
+    queue first, oldest released item first. Dispensing reserves FEFO stock,
+    creates the pending pharmacy bill, and hands the medicines over in one
+    step; payment is collected at the billing counter.
+    """
+    visits = _dispense_search_visits(query)
+    outstanding_items = (
+        PrescriptionItem.objects.filter(
+            released_at__isnull=False,
+            consultation__in=visits,
+            dispense_status__in=["ordered", "partial", "unavailable"],
+        )
+        .filter(
+            Q(prescribed_quantity__isnull=True)
+            | Q(prescribed_quantity=0)
+            | Q(prescribed_quantity__gt=F("dispensed_quantity") + F("reserved_quantity"))
+        )
+        .exclude(consultation__status="cancelled")
+        .select_related("consultation__patient", "consultation__doctor")
+        .order_by("consultation__patient_id", "released_at", "consultation_id", "order_index", "pk")
+    )
+    groups_by_patient = {}
+
+    def ensure_group(patient, consultation=None, seen=None):
+        group = groups_by_patient.get(patient.pk)
+        if group is None:
+            group = {
+                "patient": patient,
+                "doctor": None,
+                "visit_tokens": [],
+                "last_seen": None,
+                "item_count": 0,
+                "visit_count": 0,
+                "preparations": {},
+            }
+            groups_by_patient[patient.pk] = group
+        if consultation is not None:
+            if group["doctor"] is None and consultation.doctor_id:
+                group["doctor"] = consultation.doctor
+            if consultation.visit_token and consultation.visit_token not in group["visit_tokens"]:
+                group["visit_tokens"].append(consultation.visit_token)
+        if seen is not None and (group["last_seen"] is None or seen > group["last_seen"]):
+            group["last_seen"] = seen
+        return group
+
+    for rx in outstanding_items:
+        group = ensure_group(rx.consultation.patient, rx.consultation, rx.released_at)
+        group["preparations"].setdefault(rx.consultation_id, []).append(rx)
+        group["item_count"] += 1
+
+    for group in groups_by_patient.values():
+        group["visit_count"] = len(group["preparations"])
+
+    today = timezone.localdate()
+
+    def queue_key(group):
+        seen = group["last_seen"]
+        arrived_today = seen is not None and seen.date() == today
+        return (0 if arrived_today else 1, seen.timestamp() if seen else float("inf"), group["patient"].pk)
+
+    all_groups = sorted(groups_by_patient.values(), key=queue_key)
+    active_group = next(
+        (group for group in all_groups if patient_id and group["patient"].pk == patient_id),
+        all_groups[0] if all_groups else None,
+    )
+    active = _dispense_active_detail(active_group) if active_group else None
+    visible = [
+        {
+            "patient": group["patient"],
+            "doctor": group["doctor"],
+            "visit_tokens": group["visit_tokens"],
+            "last_seen": group["last_seen"],
+            "item_count": group["item_count"],
+            "visit_count": group["visit_count"],
+        }
+        for group in all_groups
+    ]
+    return {
+        "groups": visible,
+        "counts": {"all": len(all_groups)},
+        "active": active,
+        "query": query,
+    }
 
 
 @login_required(login_url="login")
@@ -245,9 +424,31 @@ def pharmacy_dashboard(request):
         alerts.append(("low", "Medicines at or below reorder level", low_stock.count(), reverse("pharmacy_stock_report") + "?filter=low"))
     if out_of_stock.exists():
         alerts.append(("out", "Medicines out of stock", out_of_stock.count(), reverse("pharmacy_stock_report") + "?filter=out"))
+
+    # Bill command: individual-wise one-step dispensing counter embedded at the
+    # top of the dashboard. Dispensing reserves FEFO stock, creates the pending
+    # pharmacy bill, and hands the medicines over — payment is collected at the
+    # billing counter, never here.
+    dispense_patient = request.GET.get("patient", "")
+    dispense_query = request.GET.get("dq", "").strip()
+    command = dispense_command(
+        query=dispense_query,
+        patient_id=int(dispense_patient) if dispense_patient.isdigit() else None,
+    )
+    handed_units_today = StockMovement.objects.filter(kind="issue", created_at__date=today).aggregate(
+        units=Coalesce(Sum("quantity"), 0))["units"]
+    dispense_today = {
+        "units": abs(int(handed_units_today or 0)),
+        "issues": PharmacyIssue.objects.filter(
+            status=PharmacyIssue.Status.DISPENSED, dispensed_at__date=today).count(),
+    }
+
     return render(request, "core/pharmacy_dashboard.html", {
         **pharmacy_context(vitals=vitals),
         "page_title": "Pharmacy overview",
+        "dispense_command": command,
+        "dispense_query": dispense_query,
+        "dispense_today": dispense_today,
         "queue_counts": queue_counts,
         "metrics": {
             "gross": gross, "net": gross - discounts, "discounts": discounts, "collections": collections,
@@ -264,6 +465,122 @@ def pharmacy_dashboard(request):
         "recent_purchases": recent_purchases, "recent_audit": recent_audit,
         "ready_rows": ready_rows, "critical_rows": critical_rows, "settings": settings,
     })
+
+
+@login_required(login_url="login")
+def pharmacy_catalogue_search(request):
+    """Manual catalogue lookup for a prescription row (brand/generic/strength).
+
+    Used by the per-medicine picker below each prescription line when the
+    written name does not exactly match a catalogue entry.
+    """
+    require_pharmacy(request.user)
+    from django.http import JsonResponse
+    query = request.GET.get("q", "").strip()
+    if not query:
+        return JsonResponse({"ok": True, "medicines": []})
+    medicines = stocked_medicines(timezone.localdate())
+    for term in query.split():
+        medicines = medicines.filter(
+            Q(name__icontains=term) | Q(generic_name__icontains=term)
+            | Q(strength__icontains=term) | Q(composition__icontains=term)
+            | Q(barcode__icontains=term)
+        )
+    medicines = list(medicines.order_by("-usable", "name", "pk")[:8])
+    rx_name = request.GET.get("rx_name", "").strip()
+    rx_dose = request.GET.get("rx_dose", "").strip()
+    payload = []
+    query_folded = query.casefold().strip()
+    for medicine in medicines:
+        score = prescription_medicine_score(rx_name, rx_dose, medicine) if rx_name else 0
+        generic_folded = (medicine.generic_name or "").casefold().strip()
+        generic_rank = 2 if generic_folded == query_folded else 1 if query_folded and query_folded in generic_folded else 0
+        if score:
+            match_label = {100: "Exact match", 80: "Same generic + strength", 70: "Same generic"}[score]
+        elif rx_name:
+            from .operations import _strength_keys
+            rx_strength = _strength_keys(rx_name) | _strength_keys(rx_dose)
+            med_strength = _strength_keys(" ".join(
+                p for p in (medicine.name, medicine.strength, medicine.generic_name) if p))
+            match_label = "Different strength" if rx_strength and med_strength and rx_strength != med_strength else "No match"
+        else:
+            match_label = ""
+        payload.append({
+            "id": medicine.pk, "name": medicine.name, "generic": medicine.generic_name,
+            "strength": medicine.strength, "usable": int(medicine.usable or 0),
+            "score": score, "match_label": match_label, "generic_rank": generic_rank,
+        })
+    payload.sort(key=lambda item: (-item["score"], -item["generic_rank"], -item["usable"], item["name"]))
+    return JsonResponse({"ok": True, "medicines": payload})
+
+
+@login_required(login_url="login")
+@require_POST
+def pharmacy_dispense(request):
+    """Dashboard bill command: dispense released medicines in one step.
+
+    ``action=dispense`` reserves FEFO stock, creates the pending pharmacy bill,
+    and immediately hands the entered quantities over. The bill stays pending
+    for collection at the billing counter.
+    """
+    require_pharmacy(request.user)
+    action = request.POST.get("action", "")
+    patient_id = request.POST.get("patient", "").strip()
+    query = request.POST.get("dq", "").strip()
+
+    def back():
+        params = {}
+        if patient_id:
+            params["patient"] = patient_id
+        if query:
+            params["dq"] = query
+        url = reverse("pharmacy_dashboard")
+        return redirect(f"{url}?{urlencode(params)}" if params else url)
+
+    try:
+        if action != "dispense":
+            raise ValidationError("Choose a dispense action.")
+        raw_consultation = request.POST.get("consultation", "")
+        if not raw_consultation.isdigit():
+            raise ValidationError("Choose a prescription to dispense.")
+        consultation = get_object_or_404(ConsultationSession, pk=int(raw_consultation))
+        entries = []
+        for key, value in request.POST.items():
+            if not key.startswith("quantity_"):
+                continue
+            rx_pk = key[len("quantity_"):]
+            # Only ticked medicines are dispensed; unticked rows are ignored
+            # even when their quantity inputs still carry a value.
+            if f"dispense_{rx_pk}" not in request.POST:
+                continue
+            quantity = value.strip()
+            if not rx_pk.isdigit() or quantity in ("", "0"):
+                continue
+            medicine_id = request.POST.get(f"medicine_{rx_pk}", "").strip()
+            if not medicine_id:
+                medicine_id = (
+                    PrescriptionItem.objects.filter(pk=int(rx_pk))
+                    .values_list("medicine_id", flat=True).first() or ""
+                )
+            entries.append({
+                "prescription_id": int(rx_pk),
+                "medicine_id": medicine_id,
+                "quantity": quantity,
+            })
+        issue = dispense_prescription(
+            user=request.user, consultation=consultation, entries=entries,
+            request_key=request.POST.get("request_key") or uuid4(),
+        )
+        issue.bill.refresh_from_db()
+        messages.success(
+            request,
+            f"Medicines dispensed for {consultation.patient.full_name} — ₹{issue.bill.amount_due:.2f} "
+            f"to collect at the billing counter.",
+        )
+        return back()
+    except (ValidationError, OperationalError, IntegrityError) as exc:
+        messages.error(request, error_message(exc))
+        return back()
 
 
 def dispensing_desk(request, default_tab):
@@ -1292,7 +1609,7 @@ def _cart_preview(cart):
 
 @login_required(login_url="login")
 def pharmacy_pos(request):
-    require_pharmacy(request.user)
+    require_admin(request.user)
     settings = PharmacySettings.current()
     cart = _sale_cart(request)
     query = request.GET.get("q", "").strip()
@@ -1395,10 +1712,17 @@ def pharmacy_pos(request):
 def pharmacy_pos_add(request):
     require_pharmacy(request.user)
     query = request.POST.get("q", "").strip()
+    origin = request.POST.get("from", "dashboard")
 
     def back():
         # Keep the operator's search so repeated items do not need re-typing.
-        return redirect(reverse("pharmacy_pos") + (f"?{urlencode({'q': query})}" if query else ""))
+        suffix = urlencode({"q": query}) if query else ""
+        suffix = f"?{suffix}" if suffix else ""
+        if origin == "counter":
+            return redirect(reverse("pharmacy_bill_counter") + suffix)
+        if origin == "pos":
+            return redirect(reverse("pharmacy_pos") + suffix)
+        return redirect("pharmacy_dashboard")
 
     if not PharmacySettings.current().allow_direct_sales:
         messages.error(request, "Direct sales are disabled in Pharmacy settings.")
@@ -1425,7 +1749,73 @@ def pharmacy_pos_add(request):
     else:
         cart.append({"batch_id": batch.pk, "quantity": quantity, "discount": "0"})
     _save_cart(request, cart)
-    return back()
+    return redirect(reverse("pharmacy_pos") if request.POST.get("from") == "pos" else reverse("pharmacy_dashboard"))
+
+
+@login_required(login_url="login")
+def pharmacy_bill_counter(request):
+    """Bill command for the pharmacy counter, in the registration-desk style:
+    medicine search queue, active bill table and one tender panel."""
+    require_pharmacy(request.user)
+    settings = PharmacySettings.current()
+    query = request.GET.get("q", "").strip()
+
+    # ── 1 · findable medicines (the counter queue) ──────────────────────────
+    medicines = Medicine.objects.filter(is_active=True, prescription_required=False)
+    if query:
+        medicines = medicines.filter(
+            Q(name__icontains=query) | Q(generic_name__icontains=query)
+            | Q(barcode__icontains=query) | Q(composition__icontains=query))
+    queue_rows = []
+    for medicine in medicines[:20]:
+        batch = usable_batches(medicine).first()
+        queue_rows.append({
+            "medicine": medicine, "batch": batch,
+            "available": batch_usable_quantity(batch) if batch else 0,
+        })
+
+    # ── 2 · the active bill (session cart) ──────────────────────────────────
+    cart = _sale_cart(request)
+    if "patient" in request.GET:
+        _set_sale_patient(request, request.GET.get("patient"))
+    patient = _sale_patient(request)
+    patient_q = request.GET.get("patient_q", "").strip()
+    patient_results = []
+    if patient_q and not patient:
+        from patients.models import Patient
+        patient_results = Patient.objects.filter(
+            Q(first_name__icontains=patient_q) | Q(last_name__icontains=patient_q)
+            | Q(uhid__icontains=patient_q))[:6]
+    lines, subtotal, line_discount, tax = _cart_preview(cart)
+    has_controlled = any(line["medicine"].is_controlled for line in lines)
+    bill_discount = _decimal(request.GET.get("discount", "0"))
+    total = max(subtotal - line_discount - bill_discount + tax, Decimal("0"))
+
+    # ── 3 · tender KPIs (today's counter history) ───────────────────────────
+    today = timezone.localdate()
+    sales_today = PharmacySale.objects.filter(
+        status=PharmacySale.Status.COMPLETED, completed_at__date=today)
+    kpi = {
+        "collected": sales_today.aggregate(t=Coalesce(Sum("amount_received"), Decimal("0"))) ["t"],
+        "bills": sales_today.count(),
+        "cart_total": total,
+        "cart_lines": len(lines),
+    }
+    recent = PharmacySale.objects.filter(
+        status=PharmacySale.Status.COMPLETED).select_related("patient", "completed_by")[:6]
+
+    return render(request, "core/pharmacy_bill_counter.html", {
+        **pharmacy_context(), "page_title": "Pharmacy bill counter",
+        "query": query, "queue_rows": queue_rows, "cart": lines,
+        "subtotal": subtotal, "line_discount": line_discount, "tax": tax,
+        "bill_discount": bill_discount, "total": total,
+        "patient": patient, "patient_q": patient_q, "patient_results": patient_results,
+        "has_controlled": has_controlled,
+        "max_discount_percent": settings.max_discount_percent,
+        "allow_direct_sales": settings.allow_direct_sales,
+        "request_id": uuid4(), "kpi": kpi, "recent_sales": recent,
+        "payment_methods": PharmacySale.PaymentMethod.choices,
+    })
 
 
 @login_required(login_url="login")
@@ -1454,7 +1844,12 @@ def pharmacy_pos_update(request):
                 except (ValueError, ValidationError):
                     messages.error(request, "Enter valid cart values.")
     _save_cart(request, cart)
-    return redirect("pharmacy_pos")
+    origin = request.POST.get("from", "dashboard")
+    if origin == "pos":
+        return redirect("pharmacy_pos")
+    if origin == "counter":
+        return redirect("pharmacy_bill_counter")
+    return redirect("pharmacy_dashboard")
 
 
 @login_required(login_url="login")
@@ -1487,6 +1882,11 @@ def pharmacy_pos_checkout(request):
         )
     except ValidationError as exc:
         messages.error(request, error_message(exc))
+        origin = request.POST.get("from", "")
+        if origin == "dashboard":
+            return redirect("pharmacy_dashboard")
+        if origin == "counter":
+            return redirect("pharmacy_bill_counter")
         return redirect("pharmacy_pos")
     _save_cart(request, [])
     _set_sale_patient(request, None)
@@ -1522,9 +1922,23 @@ def pharmacy_sales_history(request):
         sales = sales.filter(payment_method=payment)
     else:
         payment = ""
+    from django.utils.dateparse import parse_date
+    date_from = ""
+    date_to = ""
+    for field, lookup in (("from", "completed_at__date__gte"), ("to", "completed_at__date__lte")):
+        raw = request.GET.get(field, "").strip()
+        if raw:
+            parsed = parse_date(raw)
+            if parsed:
+                sales = sales.filter(**{lookup: parsed})
+                if field == "from":
+                    date_from = parsed.isoformat()
+                else:
+                    date_to = parsed.isoformat()
     return render(request, "core/pharmacy_sales_history.html", {
         **pharmacy_context(), "page_title": "Sales history", "query": query, "status": status,
-        "payment": payment, "payment_methods": PharmacySale.PaymentMethod.choices,
+        "payment": payment, "date_from": date_from, "date_to": date_to,
+        "payment_methods": PharmacySale.PaymentMethod.choices,
         "sales": Paginator(sales, 25).get_page(request.GET.get("page")),
         # Tab counts describe the whole register, not the filtered tab.
         "counts": {

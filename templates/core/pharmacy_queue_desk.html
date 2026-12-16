@@ -78,7 +78,7 @@
       <div class="ph-empty">
         <h3>{% if query %}No matching prescriptions{% elif tab == 'ready' %}No medicines waiting for handover{% else %}This queue is clear{% endif %}</h3>
         <p>{% if query %}Try another patient name, UHID, or visit token.{% elif tab == 'ready' %}Prepared issues appear here when the cashier records payment.{% elif tab == 'prepare' %}Doctor-released prescriptions with outstanding quantities appear here.{% elif tab == 'payment' %}Prepared issues awaiting cashier payment appear here.{% else %}Visits appear here when a doctor releases a prescription.{% endif %}</p>
-        {% if not query %}<a class="np-btn" href="{% url 'pharmacy_pos' %}">Open the POS</a>{% endif %}
+        {% if not query %}{% if request.user.is_superuser or request.user.profile.designation == 'admin' %}<a class="np-btn" href="{% url 'pharmacy_pos' %}">Open the POS</a>{% endif %}{% endif %}
       </div>
       {% endif %}
       {% include "core/pharmacy_pagination.html" with page=records %}
@@ -115,7 +115,7 @@
     <section class="ph-panel">
       <div class="ph-panel-head"><h2>Desk shortcuts</h2></div>
       <div class="ph-quick-grid">
-        <a href="{% url 'pharmacy_pos' %}"><strong>Direct sale</strong><span>Over-the-counter checkout</span></a>
+        {% if request.user.is_superuser or request.user.profile.designation == 'admin' %}<a href="{% url 'pharmacy_pos' %}"><strong>Direct sale</strong><span>Over-the-counter checkout</span></a>{% endif %}
         <a href="{% url 'pharmacy_stock_report' %}"><strong>Stock &amp; batches</strong><span>Balances and ledger</span></a>
         <a href="{% url 'pharmacy_expiry' %}"><strong>Expiry desk</strong><span>Critical and expired</span></a>
         <a href="{% url 'pharmacy_returns' %}"><strong>Returns</strong><span>Quarantine and refunds</span></a>

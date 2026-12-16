@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Manrope:wght@800&amp;family=Nunito:wght@800&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261215-sidebar-calendar-collapse">
-  <link rel="stylesheet" href="{% static 'css/mindbloom.css' %}?v=20261102d">
-  <link rel="stylesheet" href="{% static 'css/nurse_portal.css' %}?v=nursing-desk-5-shell">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261216a">
+  <link rel="stylesheet" href="{% static 'css/mindbloom.css' %}?v=20261216a">
+  <link rel="stylesheet" href="{% static 'css/nurse_portal.css' %}?v=20261216a">
   {% block page_styles %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}" data-role="{% if 'nurse' in request.resolver_match.url_name %}nurse{% else %}{{ request.session.designation|default:'' }}{% endif %}" data-compact-tables="{{ request.session.opd_preferences.compact_tables|yesno:'true,false' }}" data-logout-url="{% url 'logout' %}">

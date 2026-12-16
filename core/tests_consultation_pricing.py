@@ -63,8 +63,11 @@ class ConsultationPricingTests(TestCase):
         self.assertEqual(charged_amount(Decimal("101.00"), self.visit), Decimal("25.25"))
         self.client.force_login(self.doctor)
         page = self.client.get(reverse("doctor_consultation") + f"?patient={self.patient.pk}")
-        self.assertContains(page, 'data-charge-mode="c"')
-        self.assertContains(page, 'data-charge-option="c3"', count=2)
+        self.assertContains(page, 'data-lab-charge-mode="c"')
+        self.assertContains(page, 'data-radiology-charge-mode="c"')
+        self.assertContains(page, 'data-procedures-charge-mode="c"')
+        self.assertContains(page, 'data-prescription-charge-mode="c"')
+        self.assertContains(page, 'data-charge-option="c3"', count=4)
 
     def test_service_rate_updates_pending_bill_and_billing_desk(self):
         rows = [{"name": "Lab test", "order_type": "laboratory", "price": "1000.00"}]
@@ -122,6 +125,40 @@ class ConsultationPricingTests(TestCase):
         self.assertEqual(second.bill.amount_due, Decimal("20.00"))
         self.client.force_login(self.cashier)
         self.assertContains(self.client.get(reverse("visit_billing", args=[self.visit.pk])), "20.00")
+
+    def test_categories_charge_independently(self):
+        rows = [
+            {"name": "CBC", "order_type": "laboratory", "price": "100.00"},
+            {"name": "X-Ray", "order_type": "radiology", "price": "100.00"},
+            {"name": "Dressing", "order_type": "other", "price": "100.00"},
+        ]
+        self.client.force_login(self.doctor)
+        response = self.client.post(
+            reverse("save_consultation"),
+            data=json.dumps({
+                "patient_id": self.patient.pk, "consultation_id": self.visit.pk,
+                "action": "save_draft",
+                "lab_charge_mode": "c2", "lab_custom_charge_percent": "100",
+                "radiology_charge_mode": "c4", "radiology_custom_charge_percent": "100",
+                "procedures_charge_mode": "custom", "procedures_custom_charge_percent": "40",
+                "prescription_charge_mode": "c3", "prescription_custom_charge_percent": "100",
+                "orders": rows,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.visit.refresh_from_db()
+        self.assertEqual(self.visit.lab_charge_mode, "c2")
+        self.assertEqual(self.visit.radiology_charge_mode, "c4")
+        self.assertEqual(self.visit.procedures_charge_mode, "custom")
+        self.assertEqual(self.visit.prescription_charge_mode, "c3")
+        amounts = {
+            order.order_type: order.bill.amount_due
+            for order in ClinicalOrder.objects.filter(consultation=self.visit)
+        }
+        self.assertEqual(amounts["laboratory"], Decimal("50.00"))
+        self.assertEqual(amounts["radiology"], Decimal("25.00"))
+        self.assertEqual(amounts["other"], Decimal("40.00"))
 
     def test_invalid_percentage_does_not_change_rate_or_charges(self):
         rows = [{"name": "Lab test", "order_type": "laboratory", "price": "100.00"}]

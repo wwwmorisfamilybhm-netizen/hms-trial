@@ -332,3 +332,212 @@
   .pd-dash .pd-item { grid-template-columns: auto minmax(0, 1fr); }
   .pd-dash .pd-item .pd-tag { grid-column: 2; justify-self: start; }
 }
+
+/* ── Bill command · dispense counter (registration-desk style) ────────────
+   Reuses the bc-* kit from billing_command_center.css (scoped by .bc-page);
+   these rules only adapt it to life inside the dashboard card. */
+.pd-dash .pd-dispense .bc-col { max-height: min(82vh, 800px); }
+.pd-dash .pd-dispense .bc-col-bill { overflow-y: auto; scrollbar-width: thin; }
+.pd-dash .pd-dispense-counter { grid-template-columns: 264px minmax(0, 1fr) 272px; }
+@media (max-width: 1400px) {
+  .pd-dash .pd-dispense-counter { grid-template-columns: 228px minmax(0, 1fr) 240px; }
+  .pd-dash .pd-patient-strip .pd-strip-hide { display: none; }
+  .pd-dash .pd-q-avatar { width: 26px; height: 26px; font-size: .72rem; }
+  .pd-dash .pd-badge { font-size: .64rem; padding: 2px 7px; }
+}
+@media (max-width: 900px) {
+  .pd-dash .pd-dispense-counter { grid-template-columns: minmax(0, 1fr) 272px; }
+}
+@media (max-width: 860px) {
+  .pd-dash .pd-dispense-counter { grid-template-columns: minmax(0, 1fr); }
+}
+.pd-dash .pd-dispense-top .bc-title { font-size: 22px; }
+
+.pd-dash .pd-q-list { display: grid; grid-template-columns: minmax(0, 1fr); overflow-y: auto; max-height: min(72vh, 680px); scrollbar-width: thin; }
+.pd-dash .pd-dispense .bc-top { flex: 0 0 auto; }
+.pd-dash .bc-title-links { flex-wrap: nowrap; }
+.pd-dash .bc-title-links .bc-filter-link { white-space: nowrap; font-size: 12px; padding: 2px 0; }
+.pd-dash .bc-col-head h2 { display: inline-flex; align-items: center; gap: 7px; }
+.pd-dash .bc-col-head h2::before {
+  content: ""; width: 4px; height: 16px; border-radius: 4px; flex: 0 0 auto;
+  background: linear-gradient(180deg, var(--pd-plum), #106b64);
+}
+.pd-dash .pd-q-row {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px; min-width: 0;
+  border-bottom: 1px solid var(--pd-line); color: inherit; text-decoration: none;
+}
+.pd-dash .pd-q-avatar {
+  flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: .8rem; font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, #6352b5, #9b87f8);
+}
+.pd-dash .pd-q-row:nth-of-type(3n) .pd-q-avatar { background: linear-gradient(135deg, #106b64, #2a9d8f); }
+.pd-dash .pd-q-row:nth-of-type(3n+1) .pd-q-avatar { background: linear-gradient(135deg, #b7791f, #e0a83e); }
+.pd-dash .pd-q-main { flex: 1 1 auto; min-width: 0; }
+.pd-dash .pd-q-row:hover { background: #faf9ff; text-decoration: none; color: inherit; }
+.pd-dash .pd-q-row.is-active { background: var(--pd-lilac); box-shadow: inset 3px 0 0 var(--pd-plum-2); }
+.pd-dash .pd-q-main strong {
+  display: block; font-size: .86rem; line-height: 1.25; color: var(--pd-ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pd-dash .pd-q-main small { display: block; color: var(--pd-soft); font-size: .7rem; line-height: 1.3; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-dash .pd-q-badges { display: flex; flex-wrap: wrap; gap: 5px; flex: 0 0 auto; }
+
+.pd-dash .pd-badge {
+  display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+  font-size: .7rem; font-weight: 700; white-space: nowrap;
+}
+.pd-dash .pd-badge.is-dispense {
+  background: linear-gradient(90deg, #6352b5, #7c6bd9); color: #fff;
+  box-shadow: 0 2px 6px rgba(99, 82, 181, .35);
+}
+
+.pd-dash .pd-issue-form { border-top: 1px solid var(--pd-line); }
+.pd-dash .pd-issue-form:first-of-type { border-top: 0; }
+.pd-dash .pd-issue-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 14px 0; font-size: .84rem; color: var(--pd-body);
+}
+.pd-dash .pd-charge input[type="number"] {
+  width: 78px; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px;
+  font-variant-numeric: tabular-nums; text-align: right;
+}
+.pd-dash .pd-charge input[type="number"]:disabled { background: #f1f0f6; color: var(--pd-soft); }
+.pd-dash .pd-charge select {
+  padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; max-width: 190px;
+}
+.pd-dash .pd-charge td small { display: block; }
+.pd-dash .pd-rx-name { display: block; font-size: .9rem; line-height: 1.3; color: var(--pd-ink); }
+.pd-dash .pd-charge .ph-regimen-note { display: -webkit-box; }
+.pd-dash .pd-charge td { padding-block: 7px; }
+
+/* Slim single-line patient strip (replaces the large patient bar) */
+.pd-dash .pd-patient-strip {
+  display: flex; align-items: center; gap: 6px 8px; flex-wrap: nowrap;
+  padding: 7px 12px; border-bottom: 1px solid var(--pd-line);
+  background: linear-gradient(90deg, #f0eefb 0%, #eef7f3 100%);
+  font-size: .8rem; color: var(--pd-body); min-width: 0;
+}
+.pd-dash .pd-patient-avatar {
+  flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: .9rem; font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, #6352b5, #106b64);
+  box-shadow: 0 3px 8px rgba(99, 82, 181, .35);
+}
+.pd-dash .pd-patient-strip-name {
+  font-size: .95rem; color: var(--pd-ink); min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pd-dash .pd-strip-meta {
+  flex: 0 0 auto; white-space: nowrap; padding: 2px 8px; border-radius: 999px;
+  background: rgba(255,255,255,.75); border: 1px solid var(--pd-line);
+  font-size: .72rem; font-weight: 700; color: var(--pd-body);
+}
+.pd-dash .pd-strip-record { margin-left: auto; flex: 0 0 auto; padding: 4px 10px; font-size: .74rem; background: #fff; }
+@media (max-width: 640px) {
+  .pd-dash .pd-patient-strip .pd-strip-hide { display: none; }
+}
+.pd-dash .pd-dispense .bc-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Tick-to-dispense: tick box per medicine row */
+.pd-dash .pd-charge .bc-c-tick { width: 44px; text-align: center; }
+.pd-dash .pd-tick {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 9px; cursor: pointer;
+}
+.pd-dash .pd-tick input {
+  appearance: none; -webkit-appearance: none;
+  width: 24px; height: 24px; margin: 0; border-radius: 7px;
+  border: 2px solid var(--pd-plum-2); background: #fff; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 800; color: #fff; line-height: 1;
+}
+.pd-dash .pd-tick input::after { content: "✓"; opacity: 0; }
+.pd-dash .pd-tick input:checked {
+  background: linear-gradient(135deg, #6352b5, #106b64); border-color: transparent;
+  box-shadow: 0 3px 8px rgba(99, 82, 181, .4);
+}
+.pd-dash .pd-tick input:checked::after { opacity: 1; }
+.pd-dash .pd-tick input:disabled { border: 2px dashed #c9c4d6; background: #f1f0f6; cursor: not-allowed; opacity: .75; }
+.pd-dash .pd-charge .bc-c-qty small { white-space: nowrap; font-size: .68rem; }
+.pd-dash .pd-tick input:focus-visible { outline: 3px solid rgba(13, 107, 98, .35); outline-offset: 2px; }
+.pd-dash .pd-tick span { display: none; }
+.pd-dash .pd-charge tr.is-ticked > td { background: #eef7f3; }
+.pd-dash .pd-charge tr.is-ticked .pd-rx-name { color: var(--pd-teal, #106b64); }
+
+/* Right column: ticked medicines list with sticky Complete footer */
+.pd-dash .pd-pick-col { display: flex; flex-direction: column; min-height: 0; }
+.pd-dash .pd-pick-note {
+  margin: 0 12px 10px; padding: 8px 10px; border-radius: 9px;
+  background: #fdf3e3; border: 1px solid #f0dcba; color: #8a5a10;
+  font-size: .76rem; line-height: 1.45;
+}
+.pd-dash .pd-pick-list {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin;
+  display: grid; gap: 8px; align-content: start; padding: 0 12px 10px;
+}
+.pd-dash .pd-pick-card {
+  display: flex; align-items: flex-start; gap: 6px;
+  padding: 7px 9px; border-radius: 11px;
+  background: linear-gradient(120deg, #eef7f3, #f0eefb); border: 1px solid #cfe3d8;
+  box-shadow: 0 2px 6px rgba(16, 107, 100, .08);
+}
+.pd-dash .pd-pick-card.is-invalid { background: #fdf3e3; border-color: #f0dcba; }
+.pd-dash .pd-pick-card[hidden] { display: none; }
+.pd-dash .pd-pick-main { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; }
+.pd-dash .pd-pick-main strong { font-size: .83rem; line-height: 1.3; color: var(--pd-ink); overflow-wrap: anywhere; }
+.pd-dash .pd-pick-main .ph-regimen-note { display: none; }
+.pd-dash .pd-pick-qty {
+  justify-self: start; padding: 1px 8px; border-radius: 999px;
+  background: #fff; border: 1px solid #bfe3cc;
+  font-size: .74rem; font-weight: 800; color: #106b64;
+}
+.pd-dash .pd-pick-card.is-invalid .pd-pick-qty { color: #8a5a10; }
+.pd-dash .pd-pick-remove {
+  flex: 0 0 auto; width: 28px; height: 28px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--pd-soft); font-size: 18px; line-height: 1; cursor: pointer;
+}
+.pd-dash .pd-pick-remove:hover { background: rgba(13, 107, 98, .12); color: var(--pd-teal, #106b64); }
+.pd-dash .pd-pick-foot {
+  margin-top: auto; padding: 12px; border-top: 1px solid var(--pd-line);
+  background: #fff; display: grid; gap: 8px;
+}
+.pd-dash .pd-pick-progress { margin: 0; font-size: .8rem; font-weight: 650; color: var(--pd-body); }
+.pd-dash .pd-complete-btn {
+  width: 100%; padding-block: 11px; font-size: .92rem; border: 0;
+  background: linear-gradient(90deg, #106b64, #6352b5); color: #fff;
+  box-shadow: 0 6px 16px rgba(99, 82, 181, .35);
+}
+.pd-dash .pd-complete-btn:hover:not(:disabled) { filter: brightness(1.08); }
+@media (max-width: 860px) {
+  .pd-dash .pd-pick-foot { position: sticky; bottom: 0; z-index: 5; }
+  .pd-dash .pd-pick-list { overflow: visible; }
+}
+
+/* ── Full-page bill command ───────────────────────────────────────────────
+   The dashboard is only the dispense counter now: it fills the content
+   area (wider than the usual container) and the viewport height, with
+   each column scrolling internally like the registration-desk counter. */
+main.container:has(.pd-dispense-card) { max-width: none; }
+.pd-dash .pd-wrap {
+  grid-template-rows: minmax(0, 1fr);
+  height: calc(100dvh - 100px);
+  padding: 10px 0 12px;
+}
+@media (max-width: 860px) {
+  .pd-dash .pd-wrap { height: auto; min-height: 0; }
+  .pd-dash .pd-dispense .bc-col { min-height: 0; }
+}
+.pd-dash .pd-dispense-card {
+  display: flex; flex-direction: column; min-height: 0;
+  padding: clamp(14px, 1.6vw, 22px); border-radius: 20px;
+}
+.pd-dash .pd-dispense-card .bc-page.pd-dispense {
+  display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
+}
+.pd-dash .pd-dispense .bc-shell { flex: 1 1 auto; min-height: 0; }
+.pd-dash .pd-dispense-counter { flex: 1 1 auto; min-height: 0; }
+.pd-dash .pd-dispense .bc-col { max-height: none; min-height: 0; }
+.pd-dash .pd-q-list { flex: 1 1 auto; min-height: 0; max-height: none; align-content: start; }

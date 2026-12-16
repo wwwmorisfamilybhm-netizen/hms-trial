@@ -19,41 +19,72 @@
   const aiUrl = form.dataset.aiUrl || "/api/medgemma/draft/";
   const listUrl = form.dataset.listUrl || "/doctor/consultation/";
   let consultationId = form.dataset.consultationId || "";
-  let chargeMode = form.dataset.chargeMode || "c";
-  let customChargePercent = Number(form.dataset.customChargePercent || "100");
+  /* ───────────────────── Per-category patient charge rate ───────────────────── */
+  const CHARGE_CATEGORIES = ["lab", "radiology", "procedures", "prescription"];
+  const ORDER_TYPE_CATEGORY = { laboratory: "lab", radiology: "radiology", other: "procedures" };
+  const chargeState = {
+    lab: { mode: form.dataset.labChargeMode || "c", percent: Number(form.dataset.labCustomChargePercent || "100") },
+    radiology: { mode: form.dataset.radiologyChargeMode || "c", percent: Number(form.dataset.radiologyCustomChargePercent || "100") },
+    procedures: { mode: form.dataset.proceduresChargeMode || "c", percent: Number(form.dataset.proceduresCustomChargePercent || "100") },
+    prescription: { mode: form.dataset.prescriptionChargeMode || "c", percent: Number(form.dataset.prescriptionCustomChargePercent || "100") }
+  };
 
-  function chargeFactor() {
-    if (chargeMode === "c2") return 1 / 2;
-    if (chargeMode === "c3") return 1 / 3;
-    if (chargeMode === "c4") return 1 / 4;
-    if (chargeMode === "custom") return customChargePercent / 100;
+  function categoryForOrderType(orderType) {
+    return ORDER_TYPE_CATEGORY[orderType] || "procedures";
+  }
+
+  function chargeFactor(category) {
+    const s = chargeState[category] || chargeState.procedures;
+    if (s.mode === "c2") return 1 / 2;
+    if (s.mode === "c3") return 1 / 3;
+    if (s.mode === "c4") return 1 / 4;
+    if (s.mode === "custom") return (Number(s.percent) || 0) / 100;
     return 1;
   }
 
-  function chargeAmount(base) {
-    return (Math.round((Number(base) || 0) * chargeFactor() * 100 + 1e-8) / 100).toFixed(2);
+  function chargeAmount(base, category) {
+    return (Math.round((Number(base) || 0) * chargeFactor(category) * 100 + 1e-8) / 100).toFixed(2);
+  }
+
+  function chargeShareLabel(category) {
+    const s = chargeState[category] || {};
+    if (s.mode === "c2") return "50%";
+    if (s.mode === "c3") return "one third";
+    if (s.mode === "c4") return "25%";
+    if (s.mode === "custom") return (Number(s.percent) || 0).toFixed(2) + "%";
+    return "100%";
   }
 
   function refreshChargeControls() {
     $$('[data-charge-option]').forEach(function (button) {
-      button.setAttribute("aria-pressed", String(button.dataset.chargeOption === chargeMode));
+      const cat = button.dataset.chargeCategory || "procedures";
+      const s = chargeState[cat] || {};
+      button.setAttribute("aria-pressed", String(button.dataset.chargeOption === s.mode));
     });
     $$(".dc-charge-percent").forEach(function (input) {
-      if (document.activeElement !== input) input.value = customChargePercent.toFixed(2);
-      input.closest(".dc-charge-custom").classList.toggle("is-active", chargeMode === "custom");
+      const cat = input.dataset.chargeCategory || "procedures";
+      const s = chargeState[cat] || {};
+      if (document.activeElement !== input) input.value = (Number(s.percent) || 0).toFixed(2);
+      const custom = input.closest(".dc-charge-custom");
+      if (custom) custom.classList.toggle("is-active", s.mode === "custom");
     });
-    const share = chargeMode === "c2" ? "50%" : chargeMode === "c3" ? "one third" : chargeMode === "c4" ? "25%" : chargeMode === "custom" ? customChargePercent.toFixed(2) + "%" : "100%";
-    $$(".dc-charge-current").forEach(function (label) { label.textContent = "Patient pays " + share + " of the normal cost."; });
+    $$(".dc-charge-control").forEach(function (control) {
+      const cat = control.dataset.chargeCategory || "procedures";
+      const label = control.querySelector(".dc-charge-current");
+      if (label) label.textContent = "Patient pays " + chargeShareLabel(cat) + " of the normal cost.";
+    });
     $$(".dc-order-option").forEach(function (option) {
       const box = option.querySelector(".dc-order-check");
       const price = option.querySelector(".dc-order-price");
-      if (box && price) price.textContent = "₹" + chargeAmount(box.dataset.price);
+      if (box && price) price.textContent = "₹" + chargeAmount(box.dataset.price, categoryForOrderType(box.dataset.type));
     });
   }
 
   $$("[data-charge-option]").forEach(function (button) {
     button.addEventListener("click", function () {
-      chargeMode = button.dataset.chargeOption;
+      const cat = button.dataset.chargeCategory || "procedures";
+      if (!chargeState[cat]) chargeState[cat] = { mode: "c", percent: 100 };
+      chargeState[cat].mode = button.dataset.chargeOption;
       refreshChargeControls();
       markDirty();
       updateOrderSummary();
@@ -61,14 +92,16 @@
   });
   $$(".dc-charge-percent").forEach(function (input) {
     input.addEventListener("change", function () {
+      const cat = input.dataset.chargeCategory || "procedures";
+      const s = chargeState[cat] || (chargeState[cat] = { mode: "c", percent: 100 });
       const percent = Number(input.value);
       if (!input.value.trim() || !Number.isFinite(percent) || percent < 0 || percent > 100 || !/^\d+(?:\.\d{1,2})?$/.test(input.value.trim())) {
         toast("Enter a percentage from 0 to 100 with at most two decimal places.", "error");
-        input.value = customChargePercent.toFixed(2);
+        input.value = (Number(s.percent) || 0).toFixed(2);
         return;
       }
-      customChargePercent = percent;
-      chargeMode = "custom";
+      s.percent = percent;
+      s.mode = "custom";
       refreshChargeControls();
       markDirty();
       updateOrderSummary();
@@ -568,7 +601,7 @@
           li.appendChild(status);
           if (Number(order.price) > 0) {
             const cost = document.createElement("strong");
-            cost.textContent = "₹" + chargeAmount(order.price);
+            cost.textContent = "₹" + chargeAmount(order.price, categoryForOrderType(order.order_type));
             li.appendChild(cost);
           }
           orderSummaryList.appendChild(li);
@@ -841,14 +874,13 @@
   const drugResultsList = document.getElementById("drugResultsList");
   let activeDrugCategory = "";
 
-  function renderDrugList(drugs) {
+  function renderDrugList(drugs, query) {
     if (!drugResultsList) { return; }
     drugResultsList.innerHTML = "";
     if (!drugs.length) {
-      drugResultsList.innerHTML = '<div class="dc-drug-empty">No matching medicines found.</div>';
-      return;
+      drugResultsList.innerHTML = '<div class="dc-drug-empty">No matching catalogue medicine. You can add it manually below.</div>';
     }
-    drugs.forEach(function (drug) {
+    (drugs || []).forEach(function (drug) {
       const row = document.createElement("div");
       row.className = "dc-drug-row";
 
@@ -871,6 +903,28 @@
       row.appendChild(button);
       drugResultsList.appendChild(row);
     });
+    /* Anything outside the catalogue is typed manually (no catalogue link). */
+    var typed = (query || "").trim();
+    if (typed) {
+      var manualRow = document.createElement("div");
+      manualRow.className = "dc-drug-row";
+      var manualInfo = document.createElement("div");
+      manualInfo.className = "dc-drug-info";
+      var manualName = document.createElement("strong");
+      manualName.textContent = "“" + typed + "”";
+      var manualMeta = document.createElement("span");
+      manualMeta.textContent = "Not in pharmacy catalogue";
+      manualInfo.appendChild(manualName);
+      manualInfo.appendChild(manualMeta);
+      var manualButton = document.createElement("button");
+      manualButton.type = "button";
+      manualButton.className = "dc-drug-add";
+      manualButton.textContent = "+ Add manually";
+      manualButton.addEventListener("click", function () { addPrescriptionDrug({ name: typed }); });
+      manualRow.appendChild(manualInfo);
+      manualRow.appendChild(manualButton);
+      drugResultsList.appendChild(manualRow);
+    }
   }
 
   function fetchFormulary() {
@@ -879,10 +933,10 @@
     fetch("/api/consultation/drug-search/?q=" + encodeURIComponent(query) + "&cat=" + encodeURIComponent(activeDrugCategory), { credentials: "same-origin" })
       .then(function (response) { return response.json(); })
       .then(function (data) {
-        if (data && data.ok && Array.isArray(data.drugs)) { renderDrugList(data.drugs); }
+        if (data && data.ok && Array.isArray(data.drugs)) { renderDrugList(data.drugs, query); }
       })
       .catch(function () {
-        drugResultsList.innerHTML = '<div class="dc-drug-empty">Could not load the formulary.</div>';
+        drugResultsList.innerHTML = '<div class="dc-drug-empty">Could not load the pharmacy catalogue.</div>';
       });
   }
 
@@ -1068,8 +1122,14 @@
       patient_education: $$(".dc-education-check:checked").map(function (box) { return box.value; }),
       mark_follow_up: Boolean(followUpCheck && followUpCheck.checked),
       follow_up_after: followUpSelect ? followUpSelect.value : "",
-      charge_mode: chargeMode,
-      custom_charge_percent: customChargePercent.toFixed(2),
+      lab_charge_mode: chargeState.lab.mode,
+      lab_custom_charge_percent: Number(chargeState.lab.percent).toFixed(2),
+      radiology_charge_mode: chargeState.radiology.mode,
+      radiology_custom_charge_percent: Number(chargeState.radiology.percent).toFixed(2),
+      procedures_charge_mode: chargeState.procedures.mode,
+      procedures_custom_charge_percent: Number(chargeState.procedures.percent).toFixed(2),
+      prescription_charge_mode: chargeState.prescription.mode,
+      prescription_custom_charge_percent: Number(chargeState.prescription.percent).toFixed(2),
       prescriptions: cleanPrescriptionsForSave(),
       orders: checkedOrders(),
     };

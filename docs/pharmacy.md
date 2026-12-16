@@ -18,9 +18,9 @@ permissions, doctor/OPD/nursing/service workflows, global billing and other desi
 
 ## Baseline
 - Django 6.1, PostgreSQL, server-rendered templates.
-- Existing prototype: dispensing desk, prescription prepare/payment/handover, FEFO,
-  batch reservations, catalogue, CSV/Excel/PDF import, product photos, receive/adjust,
-  batch inventory, stock ledger, dispensing history.
+- Existing prototype: one-step dashboard dispense counter, prescription queue/issue
+  desk, FEFO, batch reservations, catalogue, CSV/Excel/PDF import, product photos,
+  receive/adjust, batch inventory, stock ledger, dispensing history.
 
 ## Workspace
 The designation now has a single working workspace with a pharmacy-branded shell
@@ -29,9 +29,20 @@ The designation now has a single working workspace with a pharmacy-branded shell
 destinations are real routes; none are placeholders.
 
 ### Overview and patient services
-- `/pharmacy/` — KPI dashboard: today's money, queue capsules, handover desk,
-  today's trade, stock/expiry alerts, refunds due, quarantine, live audit feed,
-  desk shortcuts.
+- `/pharmacy/` — one-step **dispense counter** (the dashboard is the counter):
+  registration-desk layout (individual queue → active individual's medicines →
+  ticked medicines to dispense). A staff member picks an individual from the
+  queue, ticks each medicine to add it to the right-hand list, adjusts the
+  per-medicine "dispense now" quantities in the middle column, and clicks
+  **Complete dispensing** (pinned at the bottom of the right column). There
+  are no separate prepare or paid-handover states. The form POSTs to
+  `/pharmacy/dispense/` with action `dispense` → `dispense_prescription`, which
+  reserves stock FEFO, creates the pending pharmacy bill, and hands the
+  medicines over immediately; payment is collected afterwards at the
+  registration-desk billing counter (the dashboard never collects money).
+  Entering a smaller quantity partially dispenses: the remaining balance stays
+  on the prescription for a later dispense. Search by name/UHID/phone/visit
+  token (`dq`), and links jump to the prescription queue and Dispense & POS.
 - `/pharmacy/queue/` — four prescription worklists (to prepare, ready, awaiting
   payment, all released). The hero capsules and the queue tabs share one query
   builder, so their counts cannot drift. Stale unpaid issues (>24h) are a filter.
@@ -93,9 +104,22 @@ destinations are real routes; none are placeholders.
   before/after payload disclosure.
 
 ### Prescription desk
+- `/pharmacy/` — one-step dashboard dispense flow: pick an individual, tick
+  medicines (they mirror into the right-hand "To dispense" list), enter
+  per-medicine quantities ("dispense now"), and click Complete dispensing. POST
+  action `dispense` → `dispense_prescription` reserves FEFO stock, creates the
+  pending pharmacy bill, and hands over the medicines immediately; payment is
+  collected afterwards at the registration-desk billing counter. Entering a
+  smaller quantity supports partial dispensing — the remaining balance stays on
+  the prescription for a later dispense. No separate prepare/handover states.
 - `/pharmacy/queue/` — all released prescriptions in one worklist.
 - `/pharmacy/consultation/<id>/` — prepare/reserve; the bill is sent to the cashier.
 - `/pharmacy/issues/<id>/` — handover after payment.
+- Partial handover (`handover_issue(..., quantities={line_pk: units})`): only
+  the entered units leave the shelf; the remainder stays reserved on the
+  open issue and the issue flips to dispensed when nothing prepared remains.
+  `reallocate_issue` only reallocates what is still prepared, so handed-over
+  units cannot be resurrected.
 - `/pharmacy/dispense-history/` — completed handovers with filters.
 
 ## Stock and money rules
@@ -147,8 +171,11 @@ local development database. The workspace revamp adds no other migrations.
 ## Tests
 `core/tests_pharmacy_workspace.py` covers stock/money guards, FEFO, POS, returns,
 procurement (including order-only receiving), expiry windows, the queue/dashboard
-count parity and every new route. `core/tests.py` keeps the designation-access test.
-Latest run: 42 pharmacy-focused tests, 187 tests overall — all passing.
+count parity, the one-step dashboard dispense flow (individual queue/search,
+per-medicine quantities including partial dispense and quantity bounds, pending
+bill creation, immediate handover, and payment at the billing counter) and every
+new route. `core/tests.py` keeps the designation-access test. The suite covers
+the one-step dashboard flow.
 
 ## Known limitation
 IPD/inpatient ordering has no pharmacy contract in this repository, so admissions-based

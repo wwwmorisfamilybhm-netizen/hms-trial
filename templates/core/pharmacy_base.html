@@ -1,7 +1,7 @@
 {% extends "core/operations_base.html" %}
 {% load static %}
 {% block body_class %}pharmacy-page{% endblock %}
-{% block page_styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pharmacy.css' %}?v=ph-workspace-5"><link rel="stylesheet" href="{% static 'css/pharmacy_theme.css' %}?v=pt-3">{% endblock %}
+{% block page_styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pharmacy.css' %}?v=20261216e"><link rel="stylesheet" href="{% static 'css/pharmacy_theme.css' %}?v=20261216a">{% endblock %}
 {% block heading %}
 <header class="ph-hero">
   <div class="ph-hero-main">
@@ -12,7 +12,7 @@
   <div class="ph-hero-actions">
     <span class="ph-hero-date">{% if today %}{{ today|date:"D, j M Y" }}{% else %}{% now "D, j M Y" %}{% endif %}</span>
     {% block pharmacy_hero_actions %}
-    <a class="ph-hero-btn lime" href="{% url 'pharmacy_pos' %}">Dispense &amp; POS</a>
+    {% if request.user.is_superuser or request.user.profile.designation == 'admin' %}<a class="ph-hero-btn lime" href="{% url 'pharmacy_pos' %}">Dispense &amp; POS</a>{% endif %}
     <a class="ph-hero-btn ghost" href="{% url 'medicine_catalogue' %}">Medicine catalogue</a>
     {% endblock %}
   </div>

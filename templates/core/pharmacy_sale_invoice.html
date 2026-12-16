@@ -43,7 +43,7 @@
   <div class="ops-actions ops-no-print" style="margin-bottom:14px;">
     <a class="np-btn" href="{% url 'pharmacy_returns' %}?sale={{ sale.pk }}">Record a return for this sale</a>
     <a class="np-btn" href="{% url 'pharmacy_audit' %}?q={{ sale.reference|urlencode }}">Audit entries</a>
-    {% if sale.patient %}<a class="np-btn" href="{% url 'pharmacy_pos' %}?patient={{ sale.patient.pk }}">New sale for this patient</a>{% endif %}
+    {% if sale.patient %}{% if request.user.is_superuser or request.user.profile.designation == 'admin' %}<a class="np-btn" href="{% url 'pharmacy_pos' %}?patient={{ sale.patient.pk }}">New sale for this patient</a>{% endif %}{% endif %}
   </div>
   {% if sale.status == 'completed' %}
   <form method="post" action="{% url 'pharmacy_sale_cancel' sale.pk %}" class="ph-cancel-sale ops-no-print">{% csrf_token %}

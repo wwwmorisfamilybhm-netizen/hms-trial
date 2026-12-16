@@ -1,0 +1,247 @@
+{% extends "core/pharmacy_base.html" %}
+{% load static %}
+
+{% block page_styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/billing_command_center.css' %}?v=20261216a"><style>
+  .pbc-grid { display:grid; grid-template-columns: minmax(280px,1.1fr) minmax(340px,1.6fr) minmax(280px,1fr); gap:16px; align-items:start; }
+  @media (max-width:1100px){ .pbc-grid { grid-template-columns:1fr; } }
+  .pbc-col { background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:16px; }
+  .pbc-col-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .pbc-col-head h2 { margin:0; font-size:15px; }
+  .pbc-count { font-size:12px; color:#64748b; }
+  .pbc-row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid #eef2f7; flex-wrap:wrap; }
+  .pbc-row:last-child { border-bottom:0; }
+  .pbc-row strong { display:block; font-size:14px; }
+  .pbc-row small { color:#64748b; font-size:12px; }
+  .pbc-add { display:flex; gap:6px; align-items:center; }
+  .pbc-add input { width:72px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:8px; }
+  .pbc-btn { display:inline-flex; align-items:center; justify-content:center; padding:8px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; font-weight:600; font-size:13px; cursor:pointer; text-decoration:none; color:#0f172a; }
+  .pbc-btn.primary { background:#0f766e; border-color:#0f766e; color:#fff; }
+  .pbc-btn.primary:hover { background:#115e59; }
+  .pbc-btn:hover { background:#f1f5f9; }
+  .pbc-search { display:flex; gap:8px; margin-bottom:12px; }
+  .pbc-search input[type=search] { flex:1; padding:9px 12px; border:1px solid #cbd5e1; border-radius:10px; }
+  .pbc-table { width:100%; border-collapse:collapse; font-size:13px; }
+  .pbc-table th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:#64748b; padding:6px 4px; border-bottom:1px solid #e2e8f0; }
+  .pbc-table td { padding:8px 4px; border-bottom:1px solid #eef2f7; vertical-align:top; }
+  .pbc-table tfoot td { border-bottom:0; font-weight:600; }
+  .pbc-table .money { text-align:right; font-variant-numeric:tabular-nums; }
+  .pbc-qty input, .pbc-disc input { width:64px; padding:5px 7px; border:1px solid #cbd5e1; border-radius:7px; }
+  .pbc-rm { border:0; background:none; color:#dc2626; cursor:pointer; font-size:16px; }
+  .pbc-due { background:#0f766e; color:#fff; border-radius:12px; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+  .pbc-due strong { font-size:22px; font-variant-numeric:tabular-nums; }
+  .pbc-tender-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+  .pbc-tender-grid label { display:flex; gap:6px; align-items:center; padding:8px 10px; border:1px solid #cbd5e1; border-radius:9px; cursor:pointer; font-size:13px; }
+  .pbc-field { display:block; margin-bottom:8px; font-size:13px; }
+  .pbc-field input, .pbc-field select { width:100%; margin-top:4px; padding:8px 10px; border:1px solid #cbd5e1; border-radius:9px; }
+  .pbc-collect { width:100%; padding:12px; border:0; border-radius:11px; background:#0f766e; color:#fff; font-weight:700; font-size:15px; cursor:pointer; }
+  .pbc-collect:hover { background:#115e59; }
+  .pbc-note { font-size:12px; color:#64748b; margin-top:8px; }
+  .pbc-mini { font-size:12px; color:#64748b; }
+  .pbc-mini li { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #eef2f7; }
+</style>{% endblock %}
+
+{% block operations_content %}
+<div class="pbc-grid">
+
+  {# ─────────── 1 · MEDICINE QUEUE ─────────── #}
+  <section class="pbc-col" aria-label="Find medicines">
+    <div class="pbc-col-head">
+      <h2>Find a medicine</h2>
+      <span class="pbc-count">{{ queue_rows|length }} shown · OTC only</span>
+    </div>
+    <form class="pbc-search" method="get" action="{% url 'pharmacy_bill_counter' %}">
+      <input type="search" name="q" value="{{ query }}" autofocus aria-label="Medicine search" placeholder="Scan barcode or search brand / generic / strength">
+      <button class="pbc-btn primary" type="submit">Find</button>
+      {% if query %}<a class="pbc-btn" href="{% url 'pharmacy_bill_counter' %}">Clear</a>{% endif %}
+    </form>
+
+    {% if not allow_direct_sales %}
+      <p class="pbc-note">Direct sales are disabled in Pharmacy settings — enable them to dispense from this counter.</p>
+    {% elif queue_rows %}
+      {% for row in queue_rows %}
+        <div class="pbc-row">
+          <span>
+            <strong>{{ row.medicine.name }}</strong>
+            <small>{{ row.medicine.strength }} · {{ row.medicine.form }}{% if row.batch %} · Batch {{ row.batch.batch_number }} · ₹{{ row.batch.selling_price }} each{% endif %} · {{ row.available }} sellable</small>
+          </span>
+          {% if row.batch and row.available %}
+            <form method="post" action="{% url 'pharmacy_pos_add' %}" class="pbc-add">
+              {% csrf_token %}
+              <input type="hidden" name="from" value="counter">
+              <input type="hidden" name="batch" value="{{ row.batch.pk }}">
+              <input type="number" name="quantity" value="1" min="1" max="{{ row.available }}" aria-label="Quantity of {{ row.medicine.name }}">
+              <button class="pbc-btn" type="submit">Add</button>
+            </form>
+          {% else %}<span class="pbc-mini">Unavailable</span>{% endif %}
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="pbc-note">{% if query %}No over-the-counter medicine matches “{{ query }}”.{% else %}Search or scan a medicine to begin.{% endif %}</p>
+    {% endif %}
+  </section>
+
+  {# ─────────── 2 · ACTIVE BILL ─────────── #}
+  <section class="pbc-col" aria-label="Active bill">
+    <div class="pbc-col-head">
+      <h2>Active bill</h2>
+      <span class="pbc-count">{{ cart|length }} line{{ cart|length|pluralize }}</span>
+    </div>
+
+    {% if cart %}
+      <table class="pbc-table">
+        <caption class="visually-hidden" style="position:absolute;left:-9999px;">Medicines on the active bill</caption>
+        <thead>
+          <tr><th>Medicine</th><th class="money">Rate</th><th>Qty</th><th>Disc</th><th class="money">Amount</th><th><span style="position:absolute;left:-9999px;">Remove</span></th></tr>
+        </thead>
+        <tbody>
+          {% for line in cart %}
+            <tr>
+              <td><strong>{{ line.medicine.name }}</strong><br><small class="pbc-mini">{{ line.batch.batch_number }} · {{ line.available }} sellable</small></td>
+              <td class="money">₹{{ line.unit_price|floatformat:2 }}</td>
+              <td class="pbc-qty">
+                <form method="post" action="{% url 'pharmacy_pos_update' %}" class="pbc-line-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="from" value="counter">
+                  <input type="hidden" name="batch" value="{{ line.batch.pk }}">
+                  <input type="number" name="quantity" value="{{ line.quantity }}" min="1" max="{{ line.available }}" aria-label="Quantity of {{ line.medicine.name }}">
+              </td>
+              <td class="pbc-disc">
+                  <input type="number" name="discount" value="{{ line.discount }}" min="0" step="0.01" aria-label="Discount for {{ line.medicine.name }}">
+                  <button class="pbc-btn" type="submit" style="padding:4px 10px;">↻</button>
+                </form>
+              </td>
+              <td class="money">₹{{ line.total|floatformat:2 }}</td>
+              <td>
+                <form method="post" action="{% url 'pharmacy_pos_update' %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="remove">
+                  <input type="hidden" name="from" value="counter">
+                  <input type="hidden" name="batch" value="{{ line.batch.pk }}">
+                  <button type="submit" class="pbc-rm" aria-label="Remove {{ line.medicine.name }}" title="Remove {{ line.medicine.name }}">×</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr><td colspan="4">Subtotal</td><td class="money">₹{{ subtotal|floatformat:2 }}</td><td></td></tr>
+          <tr><td colspan="4">Line discounts</td><td class="money">− ₹{{ line_discount|floatformat:2 }}</td><td></td></tr>
+          <tr><td colspan="4">Tax</td><td class="money">₹{{ tax|floatformat:2 }}</td><td></td></tr>
+          <tr class="pbc-grand"><td colspan="4">Bill total</td><td class="money">₹{{ total|floatformat:2 }}</td><td></td></tr>
+        </tfoot>
+      </table>
+
+      <form method="post" action="{% url 'pharmacy_pos_update' %}" style="margin-top:10px;">
+        {% csrf_token %}<input type="hidden" name="action" value="clear"><input type="hidden" name="from" value="counter">
+        <button class="pbc-btn" type="submit">Clear bill</button>
+      </form>
+    {% else %}
+      <p class="pbc-note">No medicines on the bill yet. Add from the search column on the left.</p>
+    {% endif %}
+
+    <hr style="border:0;border-top:1px solid #eef2f7;margin:14px 0;">
+    <form method="get" action="{% url 'pharmacy_bill_counter' %}">
+      <label class="pbc-field">Attach a patient
+        <input type="search" name="patient_q" value="{{ patient_q }}" placeholder="Name or UHID (optional)">
+      </label>
+      <button class="pbc-btn" type="submit">Look up</button>
+      {% if query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}
+    </form>
+    {% if patient %}
+      <p class="pbc-note">Serving <strong>{{ patient.full_name }}</strong> · UHID #{{ patient.uhid|default:patient.pk }} · <a href="{% url 'pharmacy_bill_counter' %}?patient=">Detach</a></p>
+    {% elif patient_results %}
+      <ul class="pbc-mini" style="list-style:none;padding:0;">
+        {% for match in patient_results %}
+          <li><a href="{% url 'pharmacy_bill_counter' %}?patient={{ match.pk }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}">{{ match.full_name }} · #{{ match.uhid|default:match.pk }}</a></li>
+        {% endfor %}
+      </ul>
+    {% elif patient_q %}
+      <p class="pbc-note">No patient matches “{{ patient_q }}”. The sale stays a walk-in.</p>
+    {% endif %}
+  </section>
+
+  {# ─────────── 3 · TENDER ─────────── #}
+  <section class="pbc-col" aria-label="Take payment">
+    <div class="pbc-col-head">
+      <h2>Payment</h2>
+      <span class="pbc-count">Today · {{ kpi.bills }} bill{{ kpi.bills|pluralize }}</span>
+    </div>
+
+    {% if cart %}
+      <div class="pbc-due">
+        <span>Amount due</span>
+        <strong>₹{{ total|floatformat:2 }}</strong>
+      </div>
+
+      <form method="post" action="{% url 'pharmacy_pos_checkout' %}"
+            data-pos-checkout data-subtotal="{{ subtotal }}" data-line-discount="{{ line_discount }}"
+            data-tax="{{ tax }}" data-total="{{ total }}" data-max-discount="{{ max_discount_percent }}">
+        {% csrf_token %}
+        <input type="hidden" name="from" value="counter">
+        <input type="hidden" name="request_key" value="{{ request_id }}">
+        {% if not patient %}
+          <label class="pbc-field">Walk-in name
+            <input name="walk_in_name" maxlength="200" placeholder="Optional name for the receipt">
+          </label>
+        {% endif %}
+
+        <fieldset style="border:0;padding:0;margin:0 0 10px;">
+          <legend class="pbc-mini" style="margin-bottom:6px;">Tender</legend>
+          <div class="pbc-tender-grid">
+            {% for value, label in payment_methods %}
+              <label>
+                <input type="radio" name="payment_method" value="{{ value }}"{% if value == "cash" %} checked{% endif %}>
+                <span>{{ label }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+
+        <label class="pbc-field">Amount received
+          <input type="number" name="amount_received" step="0.01" min="0" value="{{ total|floatformat:2 }}" data-pos-amount>
+        </label>
+        <label class="pbc-field">Reference <span class="pbc-mini">(optional)</span>
+          <input name="payment_reference" maxlength="100" placeholder="Receipt or transaction reference">
+        </label>
+        {% if has_controlled and settings.require_controlled_authorisation %}
+          <label class="pbc-field">Controlled medicine authorisation
+            <input name="controlled_authorisation" maxlength="120" required placeholder="Pharmacist name / licence reference">
+          </label>
+        {% endif %}
+
+        <dl style="margin:10px 0;font-size:13px;">
+          <div style="display:flex;justify-content:space-between;"><dt>Bill discount</dt><dd style="margin:0;"><input type="number" name="discount" value="{{ bill_discount }}" min="0" step="0.01" data-pos-discount aria-label="Bill discount" style="width:80px;padding:5px 7px;border:1px solid #cbd5e1;border-radius:7px;"></dd></div>
+          <div class="pbc-grand" style="display:flex;justify-content:space-between;font-weight:700;font-size:15px;margin-top:6px;"><dt>Collect now</dt><dd style="margin:0;" data-pos-total>₹{{ total|floatformat:2 }}</dd></div>
+        </dl>
+        <p class="pbc-note" data-pos-discount-note>Maximum bill discount is {{ max_discount_percent }}% of the subtotal.</p>
+        <p class="pbc-note" data-pos-credit-note hidden>Credit sales need an attached patient; the balance stays on the sale.</p>
+
+        <button class="pbc-collect" type="submit">Collect ₹{{ total|floatformat:2 }} &amp; dispense</button>
+        <p class="pbc-note">Stock is deducted and an invoice is printed in one atomic checkout.</p>
+      </form>
+    {% else %}
+      <div class="pbc-due" style="background:#f1f5f9;color:#0f172a;">
+        <span>Amount due</span><strong>₹0.00</strong>
+      </div>
+      <p class="pbc-note">Add medicines to the bill to open the tender panel.</p>
+    {% endif %}
+
+    <div style="margin-top:16px;">
+      <h3 style="font-size:13px;margin:0 0 6px;">Today's collections</h3>
+      <span class="pbc-mini">₹{{ kpi.collected|floatformat:2 }} across {{ kpi.bills }} sale{{ kpi.bills|pluralize }}</span>
+      {% if recent_sales %}
+        <ul class="pbc-mini" style="list-style:none;padding:0;margin-top:8px;">
+          {% for sale in recent_sales %}
+            <li>
+              <span><a href="{% url 'pharmacy_sale_invoice' sale.pk %}">{{ sale.reference }}</a> · {% if sale.patient %}{{ sale.patient.full_name }}{% else %}{{ sale.walk_in_name|default:"Walk-in" }}{% endif %}</span>
+              <span>₹{{ sale.total|floatformat:2 }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block tail_scripts %}{{ block.super }}<script src="{% static 'js/pharmacy.js' %}?v=ph-picker-4"></script>{% endblock %}

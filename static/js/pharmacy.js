@@ -108,3 +108,196 @@ document.querySelectorAll("[data-import-row]").forEach(function (row) {
   }
   recalc();
 })();
+
+/* Manual catalogue picker below each prescription medicine line: search the
+   pharmacy catalogue by brand, generic, related name or strength, then pick.
+   Works on the dispense dashboard (tick rows) and the queue/POS prepare desks. */
+(function () {
+  function wrapFor(el) { return el.closest("[data-pd-pickerwrap]"); }
+
+  function applyChoice(wrap, med) {
+    var hidden = wrap.querySelector("[data-pd-medicine-input]");
+    var pill = wrap.querySelector("[data-pd-chosen]");
+    var searchWrap = wrap.querySelector("[data-pd-searchwrap]");
+    if (hidden) hidden.value = med ? med.id : "";
+    wrap.classList.toggle("is-chosen", !!med);
+    if (med && !pill) {
+      pill = document.createElement("span");
+      pill.className = "ph-picker-pill";
+      pill.setAttribute("data-pd-chosen", hidden ? hidden.getAttribute("data-pd-medicine-input") : "");
+      pill.innerHTML = '<span aria-hidden="true">✓</span>' +
+        '<b data-pd-chosen-name></b><small data-pd-chosen-stock></small>' +
+        '<button type="button" class="ph-picker-mini" data-pd-change>Change</button>' +
+        '<button type="button" class="ph-picker-mini" data-pd-clear title="Remove">×</button>';
+      wrap.insertBefore(pill, searchWrap);
+    }
+    if (pill) {
+      pill.hidden = !med;
+      if (med) {
+        var nameEl = pill.querySelector("[data-pd-chosen-name]");
+        var stockEl = pill.querySelector("[data-pd-chosen-stock]");
+        if (!nameEl) {
+          nameEl = document.createElement("b");
+          nameEl.setAttribute("data-pd-chosen-name", "");
+          pill.insertBefore(nameEl, pill.querySelector("[data-pd-change]"));
+        }
+        if (!stockEl) {
+          stockEl = document.createElement("small");
+          stockEl.setAttribute("data-pd-chosen-stock", "");
+          pill.insertBefore(stockEl, pill.querySelector("[data-pd-change]"));
+        }
+        nameEl.textContent = med.name;
+        stockEl.textContent = med.usable + " in stock";
+      }
+    }
+    if (searchWrap) searchWrap.hidden = !!med;
+    var results = wrap.querySelector("[data-pd-results]");
+    if (results) results.innerHTML = "";
+
+    var row = wrap.closest("[data-pd-row]") || wrap.closest("[data-rx]");
+    if (!row) return;
+    var usable = med ? Number(med.usable || 0) : 0;
+    var remaining = Number(row.dataset.remaining || 0);
+    var available = row.querySelector("[data-available]");
+    if (available) available.textContent = med ? usable : "—";
+    var shortage = row.querySelector("[data-shortage]");
+    if (shortage) {
+      shortage.textContent = med && usable < remaining ? "Only " + usable + " units available for this balance." : "";
+    }
+    var qty = row.querySelector("[data-pd-qty]") || row.querySelector("[data-quantity]");
+    if (qty) {
+      var cap = med ? Math.min(remaining || Number(qty.max || usable), usable) : Number(qty.max || 0);
+      if (med) {
+        qty.max = cap;
+        if (Number(qty.value) > cap) qty.value = cap;
+      }
+    }
+    var tick = row.querySelector("[data-pd-tick]");
+    if (tick) {
+      tick.disabled = !med || usable <= 0;
+      if (tick.disabled && tick.checked) {
+        tick.checked = false;
+        tick.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    }
+  }
+
+  document.querySelectorAll("[data-pd-search]").forEach(function (input) {
+    var wrap = wrapFor(input);
+    var results = wrap.querySelector("[data-pd-results]");
+    var timer = null;
+    input.addEventListener("input", function () {
+      var q = input.value.trim();
+      clearTimeout(timer);
+      if (!q) { results.innerHTML = ""; return; }
+      timer = setTimeout(function () {
+        var params = new URLSearchParams({ q: q, rx_name: input.dataset.pdRxName || "", rx_dose: input.dataset.pdRxDose || "" });
+        fetch("/pharmacy/catalogue-search/?" + params.toString(), { credentials: "same-origin" })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            results.innerHTML = "";
+            var meds = (data && data.medicines) || [];
+            if (!meds.length) {
+              var empty = document.createElement("p");
+              empty.className = "ph-picker-empty";
+              empty.textContent = "No matches";
+              results.appendChild(empty);
+              return;
+            }
+            meds.forEach(function (med) {
+              var btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "ph-picker-result";
+              btn.setAttribute("role", "option");
+              var meta = [med.generic ? "Generic: " + med.generic : "", med.strength].filter(Boolean).join(" · ");
+              var stock = document.createElement("span");
+              stock.className = "ph-picker-stock" + (med.usable > 0 ? "" : " is-out");
+              stock.textContent = med.usable > 0 ? med.usable + " in stock" : "Out of stock";
+              var label = document.createElement("span");
+              label.className = "ph-picker-result-label";
+              var strong = document.createElement("strong");
+              strong.textContent = med.name;
+              label.appendChild(strong);
+              if (meta) {
+                var small = document.createElement("small");
+                small.textContent = meta;
+                label.appendChild(small);
+              }
+              btn.appendChild(label);
+              if (med.match_label) {
+                var badge = document.createElement("span");
+                badge.className = "ph-picker-match" + (med.score >= 100 ? " is-exact" : med.score >= 80 ? "" : med.score >= 70 ? " is-generic" : " is-blocked");
+                badge.textContent = med.match_label;
+                btn.appendChild(badge);
+              }
+              if (med.score === 0 && med.match_label) {
+                btn.classList.add("is-blocked");
+                btn.title = med.match_label + " — check before dispensing";
+              }
+              btn.appendChild(stock);
+              btn.addEventListener("click", function () { applyChoice(wrap, med); });
+              results.appendChild(btn);
+            });
+          })
+          .catch(function () { results.innerHTML = ""; });
+      }, 180);
+    });
+    input.addEventListener("keydown", function (event) {
+      var buttons = Array.prototype.slice.call(results.querySelectorAll(".ph-picker-result"));
+      if (event.key === "Escape") { results.innerHTML = ""; return; }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        if (buttons.length) buttons[0].click();
+        return;
+      }
+      if (event.key === "ArrowDown" && buttons.length) {
+        event.preventDefault();
+        buttons[0].focus();
+      }
+    });
+    results.addEventListener("keydown", function (event) {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      var buttons = Array.prototype.slice.call(results.querySelectorAll(".ph-picker-result"));
+      var index = buttons.indexOf(document.activeElement);
+      if (index < 0) return;
+      event.preventDefault();
+      var next = event.key === "ArrowDown" ? buttons[index + 1] : buttons[index - 1];
+      if (next) next.focus();
+    });
+  });
+
+  /* Delegated so pills created after a manual pick work too. */
+  document.addEventListener("click", function (event) {
+    var btn = event.target.closest("[data-pd-change],[data-pd-clear],[data-pd-cancel],[data-pd-hint]");
+    if (!btn) return;
+    var wrap = wrapFor(btn);
+    if (!wrap) return;
+    var searchWrap = wrap.querySelector("[data-pd-searchwrap]");
+    var input = wrap.querySelector("[data-pd-search]");
+    if (btn.hasAttribute("data-pd-change")) {
+      var cancel = wrap.querySelector("[data-pd-cancel]");
+      if (searchWrap) searchWrap.hidden = false;
+      if (cancel) cancel.hidden = false;
+      if (input) input.focus();
+    } else if (btn.hasAttribute("data-pd-cancel")) {
+      var hidden = wrap.querySelector("[data-pd-medicine-input]");
+      var results = wrap.querySelector("[data-pd-results]");
+      if (results) results.innerHTML = "";
+      if (searchWrap && hidden && hidden.value) searchWrap.hidden = true;
+    } else if (btn.hasAttribute("data-pd-hint")) {
+      if (!input) return;
+      input.value = btn.getAttribute("data-pd-hint");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus();
+    } else if (btn.hasAttribute("data-pd-clear")) {
+      applyChoice(wrap, null);
+      if (input) input.focus();
+    }
+  });
+
+  document.querySelectorAll("[data-pd-search]").forEach(function (input) {
+    input.addEventListener("focus", function () {
+      if (input.value.trim()) input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  });
+})();

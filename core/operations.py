@@ -1,4 +1,5 @@
 """Transactional pharmacy and department operations shared by every entry point."""
+import re
 from decimal import Decimal
 from uuid import UUID, uuid4
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -12,7 +13,7 @@ from patients.models import (
     PharmacyPurchaseLine, PharmacySale, PharmacySaleLine, PharmacyReturn,
     StockTransfer, PharmacyAudit,
 )
-from .consultation_pricing import charge_discount
+from .consultation_pricing import charge_discount, order_category
 
 
 def designation(user):
@@ -152,7 +153,7 @@ def sync_service_bills(*, user, consultation):
             # A pending service bill has not been paid or released for work.
             # Keep its gross price snapshot and update only the payable share.
             if order.bill.status == PatientBill.Status.PENDING:
-                new_discount = charge_discount(order.bill.amount, consultation)
+                new_discount = charge_discount(order.bill.amount, consultation, category=order_category(order.order_type))
                 if order.bill.discount != new_discount:
                     PatientBill.objects.filter(pk=order.bill_id, status=PatientBill.Status.PENDING).update(discount=new_discount)
                     order.bill.discount = new_discount
@@ -167,7 +168,7 @@ def sync_service_bills(*, user, consultation):
             consultation=consultation,
             description=f"{order.name} · {consultation.visit_token}"[:200],
             amount=price,
-            discount=charge_discount(price, consultation),
+            discount=charge_discount(price, consultation, category=order_category(order.order_type)),
             created_by=user,
         )
         ClinicalOrder.objects.filter(pk=order.pk).update(bill=bill)
@@ -213,15 +214,10 @@ def pay_bills(*, user, bills, payment_method="", payment_reference=""):
             continue
 
         issue = PharmacyIssue.objects.filter(bill=bill).first()
-        if issue:
-            if issue.status == PharmacyIssue.Status.CANCELLED:
-                raise ValidationError(
-                    f"{bill.bill_number}: the pharmacy issue was cancelled."
-                )
-            if issue.status == PharmacyIssue.Status.DISPENSED:
-                raise ValidationError(
-                    f"{bill.bill_number}: medicines were already handed over."
-                )
+        if issue and issue.status == PharmacyIssue.Status.CANCELLED:
+            raise ValidationError(
+                f"{bill.bill_number}: the pharmacy issue was cancelled."
+            )
 
         service_orders = list(bill.service_orders.all())
         if service_orders and all(
@@ -346,6 +342,72 @@ def adjust_stock(*, user, batch, quantity, reason, request_key):
     StockMovement.objects.create(batch=batch, quantity=quantity, kind="adjustment", reason=reason[:255], actor=user, request_key=key)
 
 
+_MED_FORM_WORDS = {
+    "tablet", "tablets", "capsule", "capsules", "syrup", "suspension", "solution",
+    "injection", "cream", "ointment", "drops", "drop", "strip", "vial", "bottle",
+    "tube", "powder", "spray", "inhaler", "mg", "mcg", "ug", "g", "gm", "gms",
+    "gram", "grams", "ml", "iu", "unit", "units",
+}
+_STRENGTH_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(mg|mcg|µg|ug|g|ml|iu|%)", re.IGNORECASE)
+
+
+def _strength_keys(text):
+    keys = set()
+    for number, unit in _STRENGTH_RE.findall(text or ""):
+        unit = unit.casefold().replace("µg", "mcg").replace("ug", "mcg")
+        number = number.rstrip("0").rstrip(".") if "." in number else number
+        keys.add(f"{number}{unit}")
+    return keys
+
+
+def _core_tokens(text):
+    return {
+        token for token in re.findall(r"[a-z0-9]+", (text or "").casefold())
+        if token not in _MED_FORM_WORDS and not token.isdigit()
+    }
+
+
+def prescription_medicine_score(prescription_name, prescription_dose, medicine):
+    """How well a catalogue medicine matches a written prescription.
+
+    100 = exact catalogue name; 80 = same generic + same strength (e.g. the
+    doctor wrote “Paracetamol 650 mg” and the catalogue holds brand
+    “Dolo 650” with generic Paracetamol); 70 = same generic, no strength on
+    the prescription to compare; 0 = no acceptable match (including a
+    different strength, which must never be substituted silently).
+    """
+    def normalise(text):
+        return " ".join((text or "").casefold().split())
+
+    if normalise(prescription_name) == normalise(medicine.name):
+        return 100
+    rx_core = _core_tokens(prescription_name)
+    if not rx_core:
+        return 0
+    med_text = " ".join(
+        part for part in (medicine.name, medicine.generic_name, medicine.composition) if part
+    )
+    med_core = _core_tokens(med_text)
+    rx_strength = _strength_keys(prescription_name) | _strength_keys(prescription_dose)
+    med_strength = _strength_keys(" ".join(
+        part for part in (medicine.name, medicine.strength, medicine.generic_name) if part
+    ))
+    if rx_strength and med_strength and not (rx_strength == med_strength or rx_strength <= med_strength or med_strength <= rx_strength):
+        return 0
+    generic_core = _core_tokens(medicine.generic_name)
+    generic_match = rx_core <= med_core or (generic_core and generic_core <= _core_tokens(prescription_name))
+    if generic_match and rx_strength and med_strength:
+        return 80
+    if generic_match:
+        return 70
+    return 0
+
+
+def medicine_matches_prescription(prescription, medicine):
+    return prescription_medicine_score(
+        prescription.medicine_name, prescription.dose, medicine) >= 70
+
+
 @transaction.atomic
 def reserve_issue(*, user, consultation, entries, request_key):
     require_pharmacy(user)
@@ -383,8 +445,8 @@ def reserve_issue(*, user, consultation, entries, request_key):
         seen.add(rx.pk)
         if not rx.released_at or not rx.prescribed_quantity or rx.dispense_status in ("cancelled", "dispensed"):
             raise ValidationError(f"{rx.medicine_name}: the doctor must release a prescription with an explicit quantity first.")
-        if (rx.medicine_id and rx.medicine_id != medicine.pk) or (not rx.medicine_id and " ".join(rx.medicine_name.casefold().split()) != " ".join(medicine.name.casefold().split())):
-            raise ValidationError("The selected medicine must match the prescription exactly; ask the doctor to amend it if needed.")
+        if (rx.medicine_id and rx.medicine_id != medicine.pk) or (not rx.medicine_id and not medicine_matches_prescription(rx, medicine)):
+            raise ValidationError("The selected medicine must match the prescription's generic and strength; ask the doctor to amend it if needed.")
         changed = PrescriptionItem.objects.filter(pk=rx.pk, dispense_status__in=["ordered", "partial", "unavailable"], prescribed_quantity__gte=F("dispensed_quantity") + F("reserved_quantity") + quantity).update(reserved_quantity=F("reserved_quantity") + quantity, medicine=medicine)
         if not changed:
             raise ValidationError(f"{rx.medicine_name}: this quantity exceeds the unreserved prescription balance.")
@@ -403,7 +465,7 @@ def reserve_issue(*, user, consultation, entries, request_key):
         if remaining:
             raise ValidationError(f"Not enough available stock for {medicine.name}. Prepare a smaller quantity or receive stock.")
     bill.amount = total
-    bill.discount = charge_discount(total, consultation)
+    bill.discount = charge_discount(total, consultation, category="prescription")
     PatientBill.objects.filter(pk=bill.pk).update(amount=total, discount=bill.discount)
     event(user, consultation.patient, "pharmacy_reserved", f"Pharmacy issue #{issue.pk} prepared", issue_id=issue.pk, bill_id=bill.pk)
     return issue
@@ -431,34 +493,130 @@ def cancel_issue(*, user, issue):
 
 
 @transaction.atomic
-def handover_issue(*, user, issue):
+def handover_issue(*, user, issue, quantities=None, allow_unpaid=False):
+    """Hand prepared medicines to the patient.
+
+    Without ``quantities`` the whole issue is handed over in one step (the
+    original behaviour). With ``quantities`` — ``{line_pk: units}`` — only the
+    requested units per line leave the shelf now; the remainder stays
+    reserved on the still-open issue for a later trip, and the issue flips
+    to dispensed only when nothing prepared remains.
+
+    With ``allow_unpaid=True`` a pending pharmacy bill is accepted and left
+    pending for collection at the billing counter (the one-step dispense flow).
+    """
     require_pharmacy(user)
     issue = PharmacyIssue.objects.select_related("bill", "consultation__patient").get(pk=issue.pk)
     if issue.status == "dispensed":
         return issue
-    if issue.bill.status != "paid" or issue.status != "awaiting_payment":
-        raise ValidationError("The linked pharmacy bill must be paid before handing over medicines.")
+    if allow_unpaid:
+        bill_ok = issue.bill.status in ("pending", "paid")
+        error = "The linked pharmacy bill must be pending or paid before handing over medicines."
+    else:
+        bill_ok = issue.bill.status == "paid"
+        error = "The linked pharmacy bill must be paid before handing over medicines."
+    if not bill_ok or issue.status != "awaiting_payment":
+        raise ValidationError(error)
+    lines = list(issue.lines.select_related("medicine").prefetch_related("allocations__batch").order_by("pk"))
+    remaining_by_line = {
+        line.pk: sum(allocation.quantity for allocation in line.allocations.all())
+        for line in lines
+    }
+    if quantities is None:
+        requested = dict(remaining_by_line)
+    else:
+        if not isinstance(quantities, dict):
+            raise ValidationError("Enter the quantities to hand over for each medicine.")
+        requested = {}
+        total_requested = 0
+        line_by_pk = {line.pk: line for line in lines}
+        for raw_pk, raw_quantity in quantities.items():
+            try:
+                line_pk = int(raw_pk)
+                quantity = int(raw_quantity)
+            except (TypeError, ValueError):
+                raise ValidationError("Enter whole quantities for the medicines being handed over.")
+            if line_pk not in line_by_pk:
+                raise ValidationError("A medicine on this issue no longer exists. Refresh and try again.")
+            limit = remaining_by_line[line_pk]
+            if quantity < 0 or quantity > limit:
+                raise ValidationError(
+                    f"{line_by_pk[line_pk].medicine_name}: hand over between 0 and {limit} prepared "
+                    f"unit(s) now."
+                )
+            requested[line_pk] = quantity
+            total_requested += quantity
+        if total_requested < 1:
+            raise ValidationError("Enter at least one quantity to hand over.")
     # Claim bill and issue with conditional writes before changing physical stock.
-    if not PatientBill.objects.filter(pk=issue.bill_id, status="paid").update(status="paid"):
+    allowed_bill_statuses = ["pending", "paid"] if allow_unpaid else ["paid"]
+    if not PatientBill.objects.filter(pk=issue.bill_id, status__in=allowed_bill_statuses).update(status=F("status")):
         raise ValidationError("The linked payment changed. Refresh this issue.")
-    if not PharmacyIssue.objects.filter(pk=issue.pk, status="awaiting_payment").update(status="dispensed", dispensed_by=user, dispensed_at=timezone.now()):
+    if quantities is None:
+        if not PharmacyIssue.objects.filter(pk=issue.pk, status="awaiting_payment").update(status="dispensed", dispensed_by=user, dispensed_at=timezone.now()):
+            raise ValidationError("This issue has already changed.")
+    elif not PharmacyIssue.objects.filter(pk=issue.pk, status="awaiting_payment").update(status="awaiting_payment"):
         raise ValidationError("This issue has already changed.")
-    for allocation in BatchAllocation.objects.filter(line__issue=issue).select_related("batch", "line"):
-        if not allocation.batch.sellable:
-            raise ValidationError("A reserved batch is no longer available (expired, recalled, damaged or quarantined). Reallocate a valid batch before handover.")
-        changed = MedicineBatch.objects.filter(pk=allocation.batch_id, reserved__gte=allocation.quantity, on_hand__gte=allocation.quantity).update(on_hand=F("on_hand") - allocation.quantity, reserved=F("reserved") - allocation.quantity)
-        if not changed:
-            raise ValidationError("The reserved batch balance changed. Refresh this issue.")
-        rx = PrescriptionItem.objects.get(pk=allocation.line.prescription_id)
-        if rx.dispense_status == "cancelled":
-            raise ValidationError("This prescription was cancelled. Ask the doctor to review it.")
-        PrescriptionItem.objects.filter(pk=rx.pk, reserved_quantity__gte=allocation.quantity).update(dispensed_quantity=F("dispensed_quantity") + allocation.quantity, reserved_quantity=F("reserved_quantity") - allocation.quantity, dispensed_by=user, updated_at=timezone.now())
-        StockMovement.objects.create(batch=allocation.batch, quantity=-allocation.quantity, kind="issue", reason=f"Handover #{issue.pk}", actor=user, issue=issue)
-    for rx in PrescriptionItem.objects.filter(issue_lines__issue=issue).distinct():
+    handed_units = 0
+    affected_prescriptions = set()
+    for line in lines:
+        to_hand_over = requested.get(line.pk, 0)
+        if not to_hand_over:
+            continue
+        for allocation in line.allocations.select_related("batch").order_by("pk"):
+            if not to_hand_over:
+                break
+            take = min(allocation.quantity, to_hand_over)
+            if not allocation.batch.sellable:
+                raise ValidationError("A reserved batch is no longer available (expired, recalled, damaged or quarantined). Reallocate a valid batch before handover.")
+            changed = MedicineBatch.objects.filter(pk=allocation.batch_id, reserved__gte=take, on_hand__gte=take).update(on_hand=F("on_hand") - take, reserved=F("reserved") - take)
+            if not changed:
+                raise ValidationError("The reserved batch balance changed. Refresh this issue.")
+            rx = PrescriptionItem.objects.get(pk=line.prescription_id)
+            if rx.dispense_status == "cancelled":
+                raise ValidationError("This prescription was cancelled. Ask the doctor to review it.")
+            changed_rx = PrescriptionItem.objects.filter(pk=rx.pk, reserved_quantity__gte=take).update(dispensed_quantity=F("dispensed_quantity") + take, reserved_quantity=F("reserved_quantity") - take, dispensed_by=user, updated_at=timezone.now())
+            if not changed_rx:
+                raise ValidationError("The reserved prescription balance changed. Refresh this issue.")
+            StockMovement.objects.create(batch=allocation.batch, quantity=-take, kind="issue", reason=f"Handover #{issue.pk}", actor=user, issue=issue)
+            remaining_allocation = allocation.quantity - take
+            if remaining_allocation:
+                BatchAllocation.objects.filter(pk=allocation.pk, quantity=allocation.quantity).update(quantity=remaining_allocation)
+            else:
+                allocation.delete()
+            handed_units += take
+            to_hand_over -= take
+            affected_prescriptions.add(line.prescription_id)
+    for rx in PrescriptionItem.objects.filter(pk__in=affected_prescriptions):
         rx.dispense_status = "dispensed" if rx.dispensed_quantity >= (rx.prescribed_quantity or 0) else "partial"
         PrescriptionItem.objects.filter(pk=rx.pk).update(dispense_status=rx.dispense_status, updated_at=timezone.now())
-    event(user, issue.consultation.patient, "pharmacy_dispense_updated", f"Pharmacy issue #{issue.pk} handed over", issue_id=issue.pk, bill_id=issue.bill_id)
+    remaining_units = BatchAllocation.objects.filter(line__issue=issue).aggregate(total=Sum("quantity"))["total"] or 0
+    if remaining_units == 0:
+        PharmacyIssue.objects.filter(pk=issue.pk).update(status="dispensed", dispensed_by=user, dispensed_at=timezone.now())
+        event(user, issue.consultation.patient, "pharmacy_dispense_updated", f"Pharmacy issue #{issue.pk} handed over", issue_id=issue.pk, bill_id=issue.bill_id)
+    else:
+        event(
+            user, issue.consultation.patient, "pharmacy_dispense_updated",
+            f"Pharmacy issue #{issue.pk} partially handed over ({handed_units} unit(s) now, {remaining_units} still reserved)",
+            issue_id=issue.pk, bill_id=issue.bill_id,
+            handed_units=handed_units, remaining_units=remaining_units,
+        )
+    issue.refresh_from_db()
     return issue
+
+
+@transaction.atomic
+def dispense_prescription(*, user, consultation, entries, request_key):
+    """Dispense released medicines in one step: reserve, bill, and hand over.
+
+    Reserves FEFO stock and creates the pending pharmacy bill, then immediately
+    hands the entered quantities over with the bill left pending for collection
+    at the billing counter. Re-submitting the same request_key is idempotent.
+    """
+    issue = reserve_issue(
+        user=user, consultation=consultation, entries=entries, request_key=request_key
+    )
+    return handover_issue(user=user, issue=issue, allow_unpaid=True)
 
 
 @transaction.atomic
@@ -481,10 +639,12 @@ def reallocate_issue(*, user, issue):
     if not PharmacyIssue.objects.filter(pk=issue.pk, status="awaiting_payment").update(status="awaiting_payment"):
         raise ValidationError("Only an open issue can be reallocated.")
     for line in issue.lines.all():
+        # Units already handed over in a partial handover are gone for good;
+        # only what is still prepared gets reallocated to fresh batches.
+        remaining = line.allocations.aggregate(total=Sum("quantity"))["total"] or 0
         for allocation in line.allocations.all():
             MedicineBatch.objects.filter(pk=allocation.batch_id, reserved__gte=allocation.quantity).update(reserved=F("reserved") - allocation.quantity)
         line.allocations.all().delete()
-        remaining = line.quantity
         for batch in usable_batches(line.medicine):
             take = min(remaining, batch.on_hand - batch.reserved - batch.damaged - batch.quarantined)
             if not MedicineBatch.objects.filter(pk=batch.pk, on_hand__gte=F("reserved") + F("damaged") + F("quarantined") + take).update(reserved=F("reserved") + take):
@@ -583,7 +743,7 @@ def remove_service_charge(*, user, order):
     has_remaining = bill.service_orders.exclude(status="Cancelled").exists()
     if has_remaining:
         new_amount = max(bill.amount - removed_amount, Decimal("0"))
-        new_discount = charge_discount(new_amount, order.consultation)
+        new_discount = charge_discount(new_amount, order.consultation, category=order_category(order.order_type))
         if not PatientBill.objects.filter(
             pk=bill.pk, status=PatientBill.Status.PENDING
         ).update(amount=new_amount, discount=new_discount):
@@ -645,7 +805,7 @@ def remove_pharmacy_line(*, user, line):
     remaining = list(PharmacyIssueLine.objects.filter(issue_id=issue.pk).order_by("pk"))
     if remaining:
         total = sum((item.total for item in remaining), Decimal("0"))
-        discount = charge_discount(total, issue.consultation)
+        discount = charge_discount(total, issue.consultation, category="prescription")
         if not PatientBill.objects.filter(
             pk=bill.pk, status=PatientBill.Status.PENDING
         ).update(amount=total, discount=discount):

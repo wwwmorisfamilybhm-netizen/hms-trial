@@ -1,0 +1,9 @@
+<p class="ph-regimen-line">
+  {% if rx.dose_display %}<span>{{ rx.dose_display }}</span>{% endif %}
+  {% if rx.strength_compact %}<span>strength {{ rx.strength_compact }}</span>{% endif %}
+  {% if rx.frequency_words %}<span>{{ rx.frequency_words }}</span>{% endif %}
+  {% if rx.duration %}<span>for {{ rx.duration }}</span>{% endif %}
+  {% if rx.food_timing != "As directed" %}<span class="is-food">{{ rx.food_timing|lower }}</span>{% endif %}
+  {% if rx.route and rx.route|lower != "oral" %}<span>{{ rx.route|lower }}</span>{% endif %}
+</p>
+{% if rx.instructions_display %}<small class="ph-regimen-note" title="{{ rx.instructions_display }}">{{ rx.instructions_display }}</small>{% endif %}

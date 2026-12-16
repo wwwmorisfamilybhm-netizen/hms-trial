@@ -1,0 +1,37 @@
+<div class="ph-picker{% if rx.medicine_id or rx.selected_match %} is-chosen{% endif %}" data-pd-pickerwrap="{{ rx.pk }}">
+  {% if rx.medicine_id %}
+    <input type="hidden" name="medicine_{{ rx.pk }}" value="{{ rx.medicine_id }}" data-pd-medicine-input="{{ rx.pk }}">
+    <span class="ph-picker-pill is-linked">
+      <span aria-hidden="true">✓</span>
+      <b>{{ rx.medicine.name }}</b>
+      <small data-pd-sellable>{{ rx.available_stock|default:0 }} in stock</small>
+    </span>
+  {% else %}
+    <input type="hidden" name="medicine_{{ rx.pk }}" value="{{ rx.selected_match }}" data-pd-medicine-input="{{ rx.pk }}">
+    {% if rx.selected_match %}
+    <span class="ph-picker-pill" data-pd-chosen="{{ rx.pk }}">
+      <span aria-hidden="true">✓</span>
+      {% for medicine in rx.matches %}{% if medicine.pk|stringformat:"s" == rx.selected_match %}
+        <b data-pd-chosen-name>{{ medicine.name }}</b>
+        <small data-pd-chosen-stock>{{ medicine.usable }} in stock</small>
+      {% endif %}{% endfor %}
+      <button type="button" class="ph-picker-mini" data-pd-change="{{ rx.pk }}">Change</button>
+      <button type="button" class="ph-picker-mini" data-pd-clear="{{ rx.pk }}" aria-label="Remove catalogue medicine for {{ rx.medicine_name }}" title="Remove">×</button>
+    </span>
+    {% endif %}
+    <span class="ph-picker-searchwrap" data-pd-searchwrap="{{ rx.pk }}"{% if rx.selected_match %} hidden{% endif %}>
+      <span class="ph-picker-box">
+        <input type="search" data-pd-search="{{ rx.pk }}" data-pd-rx-name="{{ rx.medicine_name }}" data-pd-rx-dose="{{ rx.dose }}" autocomplete="off"
+               placeholder="Search by generic…"
+               aria-label="Search pharmacy catalogue by generic for {{ rx.medicine_name }}">
+        <button type="button" class="ph-picker-mini" data-pd-cancel="{{ rx.pk }}"{% if not rx.selected_match %} hidden{% endif %}>Cancel</button>
+      </span>
+      <span class="ph-picker-results" data-pd-results="{{ rx.pk }}" role="listbox" aria-label="Catalogue matches"></span>
+      {% if rx.search_hints %}
+      <span class="ph-picker-hints">
+        {% for hint in rx.search_hints %}<button type="button" class="ph-picker-hint" data-pd-hint="{{ hint }}">{{ hint }}</button>{% endfor %}
+      </span>
+      {% endif %}
+    </span>
+  {% endif %}
+</div>

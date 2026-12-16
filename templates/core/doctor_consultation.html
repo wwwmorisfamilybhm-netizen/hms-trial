@@ -34,7 +34,7 @@
 {% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/doctor_consultation.css' %}?v=visit-ribbon-v3">
+<link rel="stylesheet" href="{% static 'css/doctor_consultation.css' %}?v=20261216e">
 
 <style>
   /* ============================================================
@@ -815,8 +815,14 @@
         <form id="consultationForm" autocomplete="off"
               data-patient-id="{{ selected_patient.pk }}"
               data-admission-id="{{ admission.pk|default:'' }}"
-              data-charge-mode="{{ consultation.charge_mode }}"
-              data-custom-charge-percent="{{ consultation.custom_charge_percent }}"
+              data-lab-charge-mode="{{ consultation.lab_charge_mode }}"
+              data-lab-custom-charge-percent="{{ consultation.lab_custom_charge_percent }}"
+              data-radiology-charge-mode="{{ consultation.radiology_charge_mode }}"
+              data-radiology-custom-charge-percent="{{ consultation.radiology_custom_charge_percent }}"
+              data-procedures-charge-mode="{{ consultation.procedures_charge_mode }}"
+              data-procedures-custom-charge-percent="{{ consultation.procedures_custom_charge_percent }}"
+              data-prescription-charge-mode="{{ consultation.prescription_charge_mode }}"
+              data-prescription-custom-charge-percent="{{ consultation.prescription_custom_charge_percent }}"
               data-consultation-id="{{ consultation.pk|default_if_none:'' }}"
               data-save-url="{% url 'save_consultation' %}"
               data-ai-url="{% url 'medgemma_draft' %}"
@@ -1105,7 +1111,6 @@
               <h3 class="np-section-title"><span class="np-step">4</span>Investigations &amp; service orders</h3>
               <span class="np-section-hint">Tick what should be collected or scheduled for this visit.</span>
             </div>
-            {% include "core/_charge_rate_control.html" with kind="orders" %}
 
             {% if assessment.orders.laboratory or assessment.orders.radiology or assessment.orders.other %}
             <section class="dc-subcard dc-nurse-orders">
@@ -1255,9 +1260,8 @@
           <div class="ia-panel" data-panel="prescription" hidden>
             <div class="np-section-head">
               <h3 class="np-section-title"><span class="np-step">6</span>Prescription</h3>
-              <span class="np-section-hint">Add medicines from the formulary or write a custom prescription.</span>
+              <span class="np-section-hint">Pick from the pharmacy catalogue, or type a medicine manually.</span>
             </div>
-            {% include "core/_charge_rate_control.html" with kind="prescription" %}
 
             <div class="dc-rx-layout">
               <div class="dc-rx-main">
@@ -1306,36 +1310,35 @@
               <aside class="dc-formulary">
                 <section class="dc-subcard">
                   <div class="dc-subcard-head">
-                    <h4>Hospital Formulary</h4>
+                    <h4>Pharmacy catalogue</h4>
                   </div>
 
                   <div class="dc-search-box">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                    <input id="drugSearchInput" type="search" placeholder="Search medicine by brand or generic…" autocomplete="off">
+                    <input id="drugSearchInput" type="search" placeholder="Search by generic…" autocomplete="off">
                   </div>
 
                   <div class="dc-cat-chips">
                     <button type="button" class="dc-cat-pill active" data-cat="">All</button>
-                    <button type="button" class="dc-cat-pill" data-cat="Analgesics">Analgesics</button>
-                    <button type="button" class="dc-cat-pill" data-cat="Antibiotics">Antibiotics</button>
-                    <button type="button" class="dc-cat-pill" data-cat="Antihypertensives">Antihypertensives</button>
-                    <button type="button" class="dc-cat-pill" data-cat="Antidiabetics">Antidiabetics</button>
-                    <button type="button" class="dc-cat-pill" data-cat="GI Drugs">GI</button>
-                    <button type="button" class="dc-cat-pill" data-cat="Respiratory">Respiratory</button>
+                    {% for cat in formulary_categories %}
+                    <button type="button" class="dc-cat-pill" data-cat="{{ cat }}">{{ cat }}</button>
+                    {% endfor %}
                   </div>
 
                   <div class="dc-drug-list" id="drugResultsList">
-                    {% for d in formulary|slice:":8" %}
+                    {% for d in formulary %}
                     <div class="dc-drug-row">
                       <div class="dc-drug-info">
                         <strong>{{ d.name }}</strong>
                         <span>{{ d.generic }} · {{ d.dose }}</span>
                       </div>
                       <button type="button" class="dc-drug-add"
+                              data-id="{{ d.id }}"
                               data-name="{{ d.name }}" data-generic="{{ d.generic }}" data-dose="{{ d.dose }}"
-                              data-route="{{ d.route }}" data-freq="{{ d.default_freq }}"
-                              data-dur="{{ d.default_dur }}" data-instructions="{{ d.instructions }}">+ Add</button>
+                              data-route="{{ d.route }}">+ Add</button>
                     </div>
+                    {% empty %}
+                    <div class="dc-drug-empty">No medicines in the pharmacy catalogue yet. Use “+ Add medicine” to type one manually.</div>
                     {% endfor %}
                   </div>
                 </section>
@@ -1407,55 +1410,22 @@
     <!-- ── Right rail ── -->
     <aside class="np-rail dc-rail">
       <section class="dc-progress-card" id="progressCard">
-        <div class="dc-progress-label">Consultation progress</div>
-        <div class="dc-progress-value" id="progressValue">0%</div>
-        <div class="dc-progress-band" id="progressBand">In progress</div>
-        <div class="dc-progress-guidance" id="progressGuidance">Record the clinical note and diagnosis to close the visit.</div>
+        <div class="dc-progress-row">
+          <span class="dc-progress-label">Consultation progress</span>
+          <span class="dc-progress-value" id="progressValue">0%</span>
+        </div>
         <div class="dc-progress-bar"><span id="progressBar" style="width: 0%"></span></div>
       </section>
 
-      <section class="np-card dc-rail-card">
+      <section class="np-card dc-rail-card dc-charge-rate-card">
         <div class="dc-rail-head">
-          <h3>Encounter checklist</h3>
-          <span class="dc-count-pill" id="checklistCount">0/6</span>
+          <h3>Patient charge rate</h3>
         </div>
-        <ul class="dc-checklist" id="encounterChecklist">
-          <li data-check="note"><button type="button" class="dc-check-item" data-goto-tab="assessment"><span class="dc-check-dot"></span>Clinical note recorded</button></li>
-          <li data-check="exam"><button type="button" class="dc-check-item" data-goto-tab="examination"><span class="dc-check-dot"></span>Examination recorded</button></li>
-          <li data-check="diagnosis"><button type="button" class="dc-check-item" data-goto-tab="diagnosis"><span class="dc-check-dot"></span>Primary diagnosis set</button></li>
-          <li data-check="plan"><button type="button" class="dc-check-item" data-goto-tab="diagnosis"><span class="dc-check-dot"></span>Plan documented</button></li>
-          <li data-check="orders"><button type="button" class="dc-check-item" data-goto-tab="orders"><span class="dc-check-dot"></span>Investigations ordered</button></li>
-          <li data-check="rx"><button type="button" class="dc-check-item" data-goto-tab="prescription"><span class="dc-check-dot"></span>Prescription written</button></li>
-        </ul>
+        {% include "core/_charge_rate_control.html" with category="lab" title="Laboratory" mode=consultation.lab_charge_mode percent=consultation.lab_custom_charge_percent %}
+        {% include "core/_charge_rate_control.html" with category="radiology" title="Radiology & Imaging" mode=consultation.radiology_charge_mode percent=consultation.radiology_custom_charge_percent %}
+        {% include "core/_charge_rate_control.html" with category="procedures" title="Procedures & Services" mode=consultation.procedures_charge_mode percent=consultation.procedures_custom_charge_percent %}
+        {% include "core/_charge_rate_control.html" with category="prescription" title="Prescription" mode=consultation.prescription_charge_mode percent=consultation.prescription_custom_charge_percent %}
       </section>
-
-      <section class="np-card dc-rail-card">
-        <div class="dc-rail-head">
-          <h3>Visit at a glance</h3>
-          <span class="dc-rail-token">{{ patient_ctx.visit_token }}</span>
-        </div>
-        <div class="dc-rail-facts">
-          <div><span>Status</span><strong>{{ consultation.get_status_display }}</strong></div>
-          <div><span>Visit type</span><strong>{{ consultation.get_visit_type_display }}</strong></div>
-          <div><span>Registered</span><strong>{{ patient_ctx.visit_timestamp }}</strong></div>
-          <div><span>Department</span><strong>{{ patient_ctx.department }}</strong></div>
-        </div>
-      </section>
-
-      {% if assessment %}
-      <section class="np-card dc-rail-card">
-        <div class="dc-rail-head">
-          <h3>Latest vitals</h3>
-          <button type="button" class="dc-rail-link" data-goto-tab="assessment">View all →</button>
-        </div>
-        <div class="dc-rail-vitals">
-          <div class="{% if assessment.vital_flags.temperature %}is-alert{% endif %}"><span>Temp</span><strong>{{ assessment.temperature|default:"—" }}°F</strong></div>
-          <div class="{% if assessment.vital_flags.pulse %}is-alert{% endif %}"><span>Pulse</span><strong>{{ assessment.pulse|default:"—" }}</strong></div>
-          <div class="{% if assessment.vital_flags.bp %}is-alert{% endif %}"><span>BP</span><strong>{% if assessment.bp_systolic %}{{ assessment.bp_systolic }}/{{ assessment.bp_diastolic }}{% else %}—{% endif %}</strong></div>
-          <div class="{% if assessment.vital_flags.spo2 %}is-alert{% endif %}"><span>SpO₂</span><strong>{{ assessment.spo2|default:"—" }}%</strong></div>
-        </div>
-      </section>
-      {% endif %}
 
       {% if assessment.summary_note %}
       <section class="np-card dc-rail-card dc-handover-card">

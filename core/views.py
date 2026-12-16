@@ -1482,10 +1482,10 @@ def visit_billing(request, consultation_id):
     service_orders = list(
         consultation.orders.select_related("bill", "service_definition", "department").order_by("created_at")
     )
-    from .consultation_pricing import charged_amount
+    from .consultation_pricing import charged_amount, order_category
     for order in service_orders:
         base_price = order.price or (order.service_definition.price if order.service_definition_id else 0)
-        order.display_amount = order.bill.amount_due if order.bill_id else charged_amount(base_price, consultation)
+        order.display_amount = order.bill.amount_due if order.bill_id else charged_amount(base_price, consultation, category=order_category(order.order_type))
     pharmacy_issues = list(
         consultation.pharmacy_issues.select_related("bill").prefetch_related("lines")
     )
@@ -5110,28 +5110,6 @@ def doctor_placeholder(request, page):
 
 # ── Doctor Consultation (OPD Desk) ───────────────────────────────────────────
 
-STANDARD_FORMULARY = [
-    {"name": "Paracetamol 500 mg Tablet", "generic": "Paracetamol", "category": "Analgesics", "dose": "500 mg", "route": "Oral", "default_freq": "TDS", "default_dur": "5 days", "instructions": "For fever and body ache"},
-    {"name": "Paracetamol 650 mg Tablet", "generic": "Paracetamol", "category": "Analgesics", "dose": "650 mg", "route": "Oral", "default_freq": "TDS", "default_dur": "3 days", "instructions": "After food"},
-    {"name": "Ibuprofen 400 mg Tablet", "generic": "Ibuprofen", "category": "Analgesics", "dose": "400 mg", "route": "Oral", "default_freq": "BD", "default_dur": "3 days", "instructions": "After food / With milk"},
-    {"name": "Tramadol 50 mg Capsule", "generic": "Tramadol", "category": "Analgesics", "dose": "50 mg", "route": "Oral", "default_freq": "SOS", "default_dur": "3 days", "instructions": "For severe pain only"},
-    {"name": "Amoxicillin-Clavulanate 625 mg Tablet", "generic": "Amoxicillin-Clavulanate", "category": "Antibiotics", "dose": "625 mg", "route": "Oral", "default_freq": "BD", "default_dur": "5 days", "instructions": "Complete full course after food"},
-    {"name": "Azithromycin 500 mg Tablet", "generic": "Azithromycin", "category": "Antibiotics", "dose": "500 mg", "route": "Oral", "default_freq": "OD", "default_dur": "3 days", "instructions": "1 hour before food or 2 hours after"},
-    {"name": "Cefixime 200 mg Tablet", "generic": "Cefixime", "category": "Antibiotics", "dose": "200 mg", "route": "Oral", "default_freq": "BD", "default_dur": "5 days", "instructions": "After food"},
-    {"name": "Ciprofloxacin 500 mg Tablet", "generic": "Ciprofloxacin", "category": "Antibiotics", "dose": "500 mg", "route": "Oral", "default_freq": "BD", "default_dur": "5 days", "instructions": "Drink plenty of water"},
-    {"name": "Amlodipine 5 mg Tablet", "generic": "Amlodipine", "category": "Antihypertensives", "dose": "5 mg", "route": "Oral", "default_freq": "OD", "default_dur": "30 days", "instructions": "Morning after breakfast (Continue)"},
-    {"name": "Telmisartan 40 mg Tablet", "generic": "Telmisartan", "category": "Antihypertensives", "dose": "40 mg", "route": "Oral", "default_freq": "OD", "default_dur": "30 days", "instructions": "Same time daily (Continue)"},
-    {"name": "Metoprolol Succinate 25 mg Tablet", "generic": "Metoprolol", "category": "Antihypertensives", "dose": "25 mg", "route": "Oral", "default_freq": "OD", "default_dur": "30 days", "instructions": "After breakfast"},
-    {"name": "Metformin 500 mg Tablet", "generic": "Metformin", "category": "Antidiabetics", "dose": "500 mg", "route": "Oral", "default_freq": "BD", "default_dur": "30 days", "instructions": "With or immediately after main meals"},
-    {"name": "Glimepiride 1 mg Tablet", "generic": "Glimepiride", "category": "Antidiabetics", "dose": "1 mg", "route": "Oral", "default_freq": "OD", "default_dur": "30 days", "instructions": "Before breakfast"},
-    {"name": "Pantoprazole 40 mg Tablet", "generic": "Pantoprazole", "category": "GI Drugs", "dose": "40 mg", "route": "Oral", "default_freq": "OD", "default_dur": "14 days", "instructions": "Empty stomach 30 mins before breakfast"},
-    {"name": "Omeprazole 20 mg Capsule", "generic": "Omeprazole", "category": "GI Drugs", "dose": "20 mg", "route": "Oral", "default_freq": "OD", "default_dur": "14 days", "instructions": "Before morning food"},
-    {"name": "Ondansetron 4 mg Tablet", "generic": "Ondansetron", "category": "GI Drugs", "dose": "4 mg", "route": "Oral", "default_freq": "SOS", "default_dur": "3 days", "instructions": "For nausea / vomiting"},
-    {"name": "Cetirizine 10 mg Tablet", "generic": "Cetirizine", "category": "Respiratory", "dose": "10 mg", "route": "Oral", "default_freq": "HS", "default_dur": "5 days", "instructions": "At night, may cause mild drowsiness"},
-    {"name": "Montelukast 10 mg Tablet", "generic": "Montelukast", "category": "Respiratory", "dose": "10 mg", "route": "Oral", "default_freq": "HS", "default_dur": "10 days", "instructions": "At bedtime"},
-    {"name": "Salbutamol Inhaler (100 mcg)", "generic": "Salbutamol", "category": "Respiratory", "dose": "2 puffs", "route": "Inhalation", "default_freq": "SOS", "default_dur": "30 days", "instructions": "Inhale as needed for wheezing/breathlessness"},
-    {"name": "Vitamin B-Complex + Zinc Capsule", "generic": "Multivitamin", "category": "Others", "dose": "1 cap", "route": "Oral", "default_freq": "OD", "default_dur": "15 days", "instructions": "After meals"},
-]
 
 COMMON_ICD10 = [
     {"code": "J06.9", "desc": "Acute Upper Respiratory Infection, unspecified"},
@@ -5650,7 +5628,14 @@ def doctor_consultation(request):
         "education_presets": PATIENT_EDUCATION_PRESETS,
         "doctor_name": doctor_name,
         "doctor_specialty": doctor_specialty,
-        "formulary": STANDARD_FORMULARY,
+        "formulary": [_catalogue_drug_payload(m) for m in _catalogue_medicines()[:8]],
+        "formulary_categories": list(
+            dict.fromkeys(
+                (m.category or m.form or "").strip()
+                for m in _catalogue_medicines()
+                if (m.category or m.form or "").strip()
+            )
+        )[:8],
         "service_catalogue": ServiceDefinition.objects.filter(is_active=True).select_related("department"),
         "common_icd": COMMON_ICD10,
         "open_tasks": list(
@@ -5704,7 +5689,7 @@ def save_consultation(request):
     """Async endpoint to save consultation session, diagnoses, orders and prescriptions."""
     import json
     from django.utils import timezone
-    from .consultation_pricing import parse_charge_selection
+    from .consultation_pricing import CATEGORY_FIELDS, parse_charge_selection
     from patients.models import (
         Patient, ConsultationSession, PrescriptionItem, ClinicalOrder, OPDAuditEvent, ServiceDefinition
     )
@@ -5784,10 +5769,33 @@ def save_consultation(request):
         return JsonResponse({"ok": False, "error": "Invalid consultation action."}, status=400)
     if action == "cancel" and consultation.prescriptions.filter(released_at__isnull=False).exclude(dispense_status="cancelled").exists():
         return JsonResponse({"ok": False, "error": "Cancel the unissued prescription balances before cancelling this consultation."}, status=400)
-    consultation.charge_mode, consultation.custom_charge_percent = parse_charge_selection(
-        payload.get("charge_mode", consultation.charge_mode),
-        payload.get("custom_charge_percent", consultation.custom_charge_percent),
-    )
+    def _selection_value(key, current):
+        """Use the payload value when supplied and non-empty, else the saved value."""
+        value = payload.get(key)
+        if value is None or value == "":
+            return current
+        return value
+
+    # Legacy single-rate payload keys stay supported: they set the primary rate
+    # and are copied into every category so older clients behave as before.
+    if "charge_mode" in payload or "custom_charge_percent" in payload:
+        consultation.charge_mode, consultation.custom_charge_percent = parse_charge_selection(
+            _selection_value("charge_mode", consultation.charge_mode),
+            _selection_value("custom_charge_percent", consultation.custom_charge_percent),
+        )
+        for mode_field, percent_field in CATEGORY_FIELDS.values():
+            setattr(consultation, mode_field, consultation.charge_mode)
+            setattr(consultation, percent_field, consultation.custom_charge_percent)
+    for category, (mode_field, percent_field) in CATEGORY_FIELDS.items():
+        mode_key = f"{category}_charge_mode"
+        percent_key = f"{category}_custom_charge_percent"
+        if mode_key in payload or percent_key in payload:
+            mode, percent = parse_charge_selection(
+                _selection_value(mode_key, getattr(consultation, mode_field)),
+                _selection_value(percent_key, getattr(consultation, percent_field)),
+            )
+            setattr(consultation, mode_field, mode)
+            setattr(consultation, percent_field, percent)
     if action == "complete":
         consultation.status = ConsultationSession.Status.COMPLETED
     elif action == "cancel":
@@ -5917,28 +5925,62 @@ def save_consultation(request):
         "id": consultation.pk,
         "status": consultation.status,
         "status_display": consultation.get_status_display(),
-        "charge_mode": consultation.charge_mode,
-        "custom_charge_percent": str(consultation.custom_charge_percent),
+        "charge_rates": {
+            category: {
+                "mode": getattr(consultation, mode_field),
+                "percent": str(getattr(consultation, pct_field)),
+            }
+            for category, (mode_field, pct_field) in CATEGORY_FIELDS.items()
+        },
         "prescriptions": [prescription_payload(rx) for rx in consultation.prescriptions.order_by("order_index", "id")],
     })
 
 
+def _catalogue_drug_payload(medicine):
+    """Doctor-facing payload for one active pharmacy catalogue medicine."""
+    form = (medicine.form or "").strip()
+    category = (medicine.category or "").strip() or form
+    route = "Inhalation" if "inhal" in f"{form} {category}".lower() else "Oral"
+    return {
+        "id": medicine.pk, "name": medicine.name, "generic": medicine.generic_name,
+        "dose": medicine.strength, "route": route, "category": category,
+        "unit": medicine.unit,
+    }
+
+
+def _catalogue_medicines(query="", category=""):
+    """Active pharmacy catalogue medicines only (never a hardcoded list)."""
+    from patients.models import Medicine
+    medicines = Medicine.objects.filter(is_active=True)
+    query = (query or "").strip()
+    if query:
+        medicines = medicines.filter(
+            Q(name__icontains=query) | Q(generic_name__icontains=query)
+            | Q(strength__icontains=query) | Q(composition__icontains=query)
+            | Q(barcode__icontains=query)
+        )
+    category = (category or "").strip()
+    if category and category.lower() != "common":
+        medicines = medicines.filter(
+            Q(category__icontains=category) | Q(form__icontains=category)
+        )
+    return medicines.order_by("name", "pk")
+
+
 @login_required(login_url="login")
 def drug_search_api(request):
-    """API endpoint to search the medicine formulary with category filtering."""
-    query = request.GET.get("q", "").strip().lower()
+    """Search active pharmacy catalogue medicines for doctor picking.
+
+    Only catalogue entries are returned; anything else is entered manually
+    by the doctor on the prescription (no catalogue link).
+    """
+    query = request.GET.get("q", "").strip()
     category = request.GET.get("cat", "").strip()
-
-    from patients.models import Medicine
-    results = [{"id": m.pk, "name": m.name, "generic": m.generic_name, "dose": m.strength, "route": "Oral", "category": m.form, "unit": m.unit} for m in Medicine.objects.filter(is_active=True).filter(Q(name__icontains=query) | Q(generic_name__icontains=query))[:25]]
-    for drug in STANDARD_FORMULARY:
-        match_query = (not query) or (query in drug["name"].lower()) or (query in drug["generic"].lower())
-        match_cat = (not category) or (category.lower() == "common") or (category.lower() in drug["category"].lower())
-        if match_query and match_cat:
-            if not any(d["name"] == drug["name"] for d in results):
-                results.append(drug)
-
-    return JsonResponse({"ok": True, "drugs": results[:25]})
+    results = [
+        _catalogue_drug_payload(medicine)
+        for medicine in _catalogue_medicines(query, category)[:25]
+    ]
+    return JsonResponse({"ok": True, "drugs": results})
 
 
 @login_required(login_url="login")

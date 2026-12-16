@@ -1,3 +1,4 @@
+import re
 from datetime import date, time
 from decimal import Decimal
 
@@ -521,6 +522,26 @@ class ConsultationSession(models.Model):
         max_digits=5, decimal_places=2, default=Decimal("100.00"),
         validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
     )
+    lab_charge_mode = models.CharField(max_length=8, choices=ChargeMode.choices, default=ChargeMode.FULL)
+    lab_custom_charge_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("100.00"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+    )
+    radiology_charge_mode = models.CharField(max_length=8, choices=ChargeMode.choices, default=ChargeMode.FULL)
+    radiology_custom_charge_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("100.00"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+    )
+    procedures_charge_mode = models.CharField(max_length=8, choices=ChargeMode.choices, default=ChargeMode.FULL)
+    procedures_custom_charge_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("100.00"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+    )
+    prescription_charge_mode = models.CharField(max_length=8, choices=ChargeMode.choices, default=ChargeMode.FULL)
+    prescription_custom_charge_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("100.00"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+    )
 
     # Clinical Notes & Objective findings
     clinical_note = models.TextField(blank=True, default="", verbose_name="Doctor's Clinical Note")
@@ -618,6 +639,146 @@ class PrescriptionItem(models.Model):
     @property
     def remaining_quantity(self):
         return max((self.prescribed_quantity or 0) - self.dispensed_quantity - self.reserved_quantity, 0)
+
+    FREQUENCY_LABELS = {
+        "OD": "Once daily",
+        "BD": "Twice daily",
+        "TDS": "Three times a day",
+        "TID": "Three times a day",
+        "QID": "Four times a day",
+        "QDS": "Four times a day",
+        "HS": "At bedtime",
+        "SOS": "When needed",
+        "STAT": "Immediately / single dose",
+        "WEEKLY": "Once a week",
+        "ALT": "Every other day",
+    }
+
+    @property
+    def strength_display(self):
+        """Strength in mg/mcg/etc. from the catalogue, name snapshot or dose."""
+        if self.medicine_id and self.medicine and (self.medicine.strength or "").strip():
+            return self.medicine.strength.strip()
+        unit_pattern = r"(\d+(?:\.\d+)?\s*(?:mg|mcg|µg|ug|g|ml|iu|%))(?!\w)"
+        for text in (self.medicine_name or "", self.dose or ""):
+            match = re.search(unit_pattern, text, re.IGNORECASE)
+            if match:
+                return match.group(1).strip()
+        return "—"
+
+    @property
+    def frequency_display(self):
+        """Frequency code plus its plain-language meaning for the pharmacist."""
+        raw = (self.frequency or "").strip()
+        if not raw:
+            return "As directed"
+        label = self.FREQUENCY_LABELS.get(raw.upper().replace(".", ""))
+        if label and label.casefold() != raw.casefold():
+            return f"{raw} · {label}"
+        return raw
+
+    @staticmethod
+    def _compact_key(text):
+        return " ".join(re.sub(r"[^a-z0-9.]+", " ", (text or "").casefold()).split()).replace(" ", "")
+
+    @property
+    def strength_compact(self):
+        """Strength only when it is not already visible in the medicine name."""
+        strength = self.strength_display
+        if strength == "—":
+            return ""
+        if self._compact_key(strength) and self._compact_key(strength) in self._compact_key(self.medicine_name):
+            return ""
+        return strength
+
+    @property
+    def dose_display(self):
+        """Prescribed dose, suppressed when it merely repeats the strength."""
+        dose = (self.dose or "").strip()
+        if not dose:
+            return ""
+        if self._compact_key(dose) == self._compact_key(self.strength_display):
+            return ""
+        return dose
+
+    FREQUENCY_SHORT = {
+        "OD": "1×/day",
+        "BD": "2×/day",
+        "TDS": "3×/day",
+        "TID": "3×/day",
+        "QID": "4×/day",
+        "QDS": "4×/day",
+        "HS": "at bedtime",
+        "SOS": "when needed",
+        "STAT": "once now",
+        "WEEKLY": "1×/week",
+        "ALT": "every other day",
+    }
+
+    @property
+    def frequency_compact(self):
+        """Short schedule for dense rows, e.g. ``TDS · 3×/day``."""
+        raw = (self.frequency or "").strip()
+        if not raw:
+            return ""
+        short = self.FREQUENCY_SHORT.get(raw.upper().replace(".", ""))
+        if short and short.casefold() != raw.casefold():
+            return f"{raw} · {short}"
+        return raw
+
+    @property
+    def frequency_words(self):
+        """Plain schedule words for dense rows, e.g. ``three times a day``."""
+        raw = (self.frequency or "").strip()
+        if not raw:
+            return ""
+        label = self.FREQUENCY_LABELS.get(raw.upper().replace(".", ""))
+        return label.casefold() if label else raw
+
+    @property
+    def search_hints(self):
+        """One-tap catalogue search terms from the written medicine name."""
+        hints = []
+        words = re.findall(r"[A-Za-z][A-Za-z\-]*", self.medicine_name or "")
+        stop = {"tablet", "tablets", "capsule", "capsules", "syrup", "mg", "mcg", "ml"}
+        for word in words:
+            if word.casefold() not in stop:
+                hints.append(word)
+                break
+        if self.strength_display and self.strength_display != "—":
+            hints.append(self.strength_display)
+        return hints
+
+    @property
+    def instructions_display(self):
+        """Instructions, suppressed when they just restate the food timing."""
+        instructions = (self.instructions or "").strip()
+        if not instructions:
+            return ""
+        timing = self.food_timing
+        if timing != "As directed" and " ".join(instructions.casefold().split()).strip(".") == timing.casefold():
+            return ""
+        return instructions
+
+    @property
+    def food_timing(self):
+        """Plain-language food/timing guidance parsed from the instructions."""
+        text = " ".join((self.instructions or "").lower().split())
+        if not text:
+            return "As directed"
+        if "empty stomach" in text:
+            return "Empty stomach"
+        if re.search(r"\bbefore\s+(?:food|breakfast|lunch|dinner|meals?|morning food)\b", text) or re.search(
+            r"\b\d+\s*(?:hour|hr|min|mins|minutes)\s*before\b", text
+        ):
+            return "Before food"
+        if re.search(r"\bafter\s+(?:food|breakfast|lunch|dinner|meals?|main meals?)\b", text):
+            return "After food"
+        if re.search(r"\bwith\s+(?:food|meals?|milk)\b", text) or "with or immediately after" in text:
+            return "With food"
+        if re.search(r"\b(?:at\s+bedtime|bedtime|at\s+night)\b", text):
+            return "At bedtime"
+        return "As directed"
 
 
 class ClinicalOrder(models.Model):

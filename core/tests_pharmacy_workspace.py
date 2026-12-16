@@ -1,8 +1,10 @@
 from datetime import timedelta
 from decimal import Decimal
+from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
+from django.contrib.messages import get_messages
 from django.core.exceptions import ValidationError
 from django.template.loader import render_to_string
 from django.test import RequestFactory, TestCase
@@ -15,10 +17,11 @@ from patients.models import (
     PharmacySale, PharmacySettings, PharmacySupplier, StockTransfer,
 )
 from .operations import (
-    batch_usable_quantity, cancel_sale, create_patient_return, create_sale, handover_issue,
-    hold_quarantine, receive_purchase, receive_stock, record_damage, release_quarantine,
-    reserve_issue, return_to_supplier, set_bill_status, settle_patient_return, transfer_stock,
-    usable_batches, record_purchase_order, receive_ordered_purchase, set_purchase_line_details,
+    batch_usable_quantity, cancel_sale, create_patient_return, create_sale, dispense_prescription,
+    handover_issue, hold_quarantine, reallocate_issue, receive_purchase, receive_stock, record_damage,
+    release_quarantine, reserve_issue, return_to_supplier, set_bill_status, settle_patient_return,
+    transfer_stock, usable_batches, record_purchase_order, receive_ordered_purchase,
+    set_purchase_line_details,
 )
 
 User = get_user_model()
@@ -163,7 +166,7 @@ class PharmacyWorkspaceTests(TestCase):
 
     def test_pos_patient_selection_survives_cart_updates_and_filters_medicines(self):
         self.batch(units=5)
-        self.client.force_login(self.pharmacist)
+        self.client.force_login(self.admin)
         selected = self.client.get(reverse("pharmacy_pos"), {"patient": self.patient.pk})
         self.assertEqual(selected.context["patient"], self.patient)
         self.assertContains(selected, "Selling to")
@@ -179,7 +182,7 @@ class PharmacyWorkspaceTests(TestCase):
 
     def test_pos_renders_prescription_queue_and_loads_inline_preparation_and_issue(self):
         self.batch(medicine=self.rx_medicine, number="RX-POS-DESK", units=20)
-        self.client.force_login(self.pharmacist)
+        self.client.force_login(self.admin)
         response = self.client.get(reverse("pharmacy_pos"), {
             "tab": "prepare", "consultation": self.consultation.pk,
         })
@@ -235,7 +238,7 @@ class PharmacyWorkspaceTests(TestCase):
         self.assertEqual((issue.bill.status, issue.bill.payment_method, issue.bill.payment_reference),
                          ("paid", "upi", "UPI-123"))
         self.assertEqual(issue.bill.paid_by, self.pharmacist)
-        ready = self.client.get(reverse("pharmacy_pos"), {"issue": issue.pk})
+        ready = self.client.get(reverse("pharmacy_issue", args=[issue.pk]))
         self.assertContains(ready, "Confirm medicine handover")
         self.assertNotContains(ready, 'name="action" value="pay"')
 
@@ -256,12 +259,12 @@ class PharmacyWorkspaceTests(TestCase):
             "Reports &amp; analytics", "Suppliers", "Purchase orders", "Purchase entry",
             "Stock adjustments", "Stock transfers", "Pharmacy settings", "Audit history",
         )
-        request = RequestFactory().get(reverse("pharmacy_pos"))
+        request = RequestFactory().get(reverse("pharmacy_dashboard"))
         request.user = self.pharmacist
         pharmacist_sidebar = render_to_string("core/_pharmacy_sidebar.html", {"request": request})
-        for label in admin_labels:
+        for label in admin_labels + ("Dispense &amp; POS",):
             self.assertNotIn(label, pharmacist_sidebar)
-        for label in ("Dispense &amp; POS", "Sales history", "Dispensing history",
+        for label in ("Sales history", "Dispensing history",
                       "Returns &amp; refunds", "Medicine master", "Stock &amp; batches",
                       "Receive stock", "Expiry management"):
             self.assertIn(label, pharmacist_sidebar)
@@ -270,11 +273,12 @@ class PharmacyWorkspaceTests(TestCase):
         admin_sidebar = render_to_string("core/_pharmacy_sidebar.html", {"request": request})
         for label in admin_labels:
             self.assertIn(label, admin_sidebar)
+        self.assertNotIn("Dispense &amp; POS", admin_sidebar)
 
     def test_pos_lists_only_otc_and_respects_disabled_direct_sales(self):
         otc_batch = self.batch(units=5)
         self.batch(medicine=self.rx_medicine, number="RX-1", units=5)
-        self.client.force_login(self.pharmacist)
+        self.client.force_login(self.admin)
         page = self.client.get(reverse("pharmacy_pos"))
         self.assertContains(page, self.otc.name)
         self.assertNotContains(page, self.rx_medicine.name)
@@ -570,8 +574,8 @@ class PharmacyWorkspaceTests(TestCase):
         self.assertContains(expiry, "Expiry management")
 
     def test_new_pharmacy_routes_require_pharmacy_access(self):
-        pharmacy_routes = ("pharmacy_pos", "pharmacy_expiry", "pharmacy_returns", "pharmacy_sales_history")
-        admin_routes = ("pharmacy_adjust", "pharmacy_suppliers", "pharmacy_purchases",
+        pharmacy_routes = ("pharmacy_expiry", "pharmacy_returns", "pharmacy_sales_history")
+        admin_routes = ("pharmacy_pos", "pharmacy_adjust", "pharmacy_suppliers", "pharmacy_purchases",
                         "pharmacy_reports", "pharmacy_settings", "pharmacy_audit")
         self.client.force_login(self.service_user)
         for name in pharmacy_routes + admin_routes:
@@ -580,14 +584,16 @@ class PharmacyWorkspaceTests(TestCase):
         for name in pharmacy_routes:
             self.assertEqual(self.client.get(reverse(name)).status_code, 200, name)
         for name in admin_routes:
-            self.assertEqual(self.client.get(reverse(name)).status_code, 403, name)
+            forbidden = self.client.get(reverse(name))
+            self.assertEqual(forbidden.status_code, 403, name)
+            self.assertContains(forbidden, "Access forbidden", status_code=403)
         self.client.force_login(self.admin)
         for name in pharmacy_routes + admin_routes:
             self.assertEqual(self.client.get(reverse(name)).status_code, 200, name)
 
     def test_pos_add_and_checkout_through_the_web_flow(self):
         batch = self.batch(units=5)
-        self.client.force_login(self.pharmacist)
+        self.client.force_login(self.admin)
         add = self.client.post(reverse("pharmacy_pos_add"), {"batch": batch.pk, "quantity": 2})
         self.assertEqual(add.status_code, 302)
         page = self.client.get(reverse("pharmacy_pos"))
@@ -611,7 +617,7 @@ class PharmacyWorkspaceTests(TestCase):
 
     def test_pos_add_refuses_to_exceed_batch_stock_in_the_basket(self):
         batch = self.batch(units=5)
-        self.client.force_login(self.pharmacist)
+        self.client.force_login(self.admin)
         self.client.post(reverse("pharmacy_pos_add"), {"batch": batch.pk, "quantity": 4})
         self.client.post(reverse("pharmacy_pos_add"), {"batch": batch.pk, "quantity": 4})
         cart = self.client.session["pharmacy_sale_cart"]
@@ -630,7 +636,7 @@ class PharmacyWorkspaceTests(TestCase):
         settings.default_gst_rate = Decimal("12.00")
         settings.save()
         batch = self.batch(units=5, price="10.00")
-        self.client.force_login(self.pharmacist)
+        self.client.force_login(self.admin)
         self.client.post(reverse("pharmacy_pos_add"), {"batch": batch.pk, "quantity": 2})
         preview = self.client.get(reverse("pharmacy_pos")).context
         self.assertEqual(preview["tax"], Decimal("2.40"))
@@ -850,6 +856,11 @@ class PharmacyWorkspaceTests(TestCase):
         self.assertEqual(cash.context["sales"].paginator.count, 1)
         self.assertEqual(credit.context["sales"].paginator.count, 1)
         self.assertEqual(credit.context["counts"]["credit_balance"], Decimal("6.30"))
+        today = timezone.localdate().isoformat()
+        in_range = self.client.get(reverse("pharmacy_sales_history"), {"from": today, "to": today})
+        out_of_range = self.client.get(reverse("pharmacy_sales_history"), {"from": "2099-01-01"})
+        self.assertEqual(in_range.context["sales"].paginator.count, 2)
+        self.assertEqual(out_of_range.context["sales"].paginator.count, 0)
 
     def test_returns_prefill_from_a_sale_and_a_batch(self):
         batch = self.batch(number="RET-PREFILL", units=8)
@@ -893,7 +904,7 @@ class PharmacyWorkspaceTests(TestCase):
         self.assertContains(page, reverse("pharmacy_sale_invoice", args=[sale.pk]))
 
     def test_pos_explains_prescription_only_matches(self):
-        self.client.force_login(self.pharmacist)
+        self.client.force_login(self.admin)
         page = self.client.get(reverse("pharmacy_pos"), {"q": "Amoxicillin"})
         self.assertEqual(page.context["rx_matches"], 1)
         self.assertContains(page, "prescription-only medicine")
@@ -913,7 +924,9 @@ class PharmacyWorkspaceTests(TestCase):
         tabs = {key: count for key, _, count in queue.context["tabs"]}
         self.assertEqual(vitals["ready"], tabs["ready"])
         self.assertEqual(dash.context["queue_counts"]["ready"], tabs["ready"])
-        self.assertContains(dash, "Ready for the patient")
+        # The dashboard is only the one-step dispense counter now.
+        self.assertContains(dash, "Dispense medicines")
+        self.assertNotContains(dash, "Ready for the patient")
 
     def test_settings_rejects_a_critical_window_wider_than_the_watch_window(self):
         self.client.force_login(self.admin)
@@ -965,3 +978,615 @@ class PharmacyWorkspaceTests(TestCase):
         supplier.refresh_from_db()
         self.assertEqual(purchase.paid, Decimal("24.00"))
         self.assertEqual(supplier.outstanding_balance, Decimal("0.00"))
+
+
+class PharmacyDispenseCommandTests(TestCase):
+    """Dashboard one-step dispense counter: queue, dispense, collect at billing."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.pharmacist = staff("dc_pharmacist", "pharmacy")
+        cls.cashier = staff("dc_cashier", "registration_desk")
+        cls.doctor = staff("dc_doctor", "doctor")
+        cls.medicine = Medicine.objects.create(name="DispenseCommand Rx", pack_size=10)
+
+    def batch(self, number="DC-1", units=20, medicine=None):
+        return receive_stock(
+            user=self.pharmacist, medicine=medicine or self.medicine, batch_number=number,
+            expiry_date=timezone.localdate() + timedelta(days=180), supplier="Acme Pharma",
+            invoice_reference="INV-DC", purchase_cost=Decimal("4.00"), selling_price=Decimal("6.00"),
+            quantity_units=units, request_key=uuid4())
+
+    def visit(self, first_name, uhid, token, prescribed):
+        patient = Patient.objects.create(first_name=first_name, last_name="Customer", uhid=uhid)
+        consultation = ConsultationSession.objects.create(
+            patient=patient, doctor=self.doctor, visit_token=token, status="in_progress")
+        rx = PrescriptionItem.objects.create(
+            consultation=consultation, medicine=self.medicine,
+            medicine_name=self.medicine.name, prescribed_quantity=prescribed,
+            released_at=timezone.now())
+        return patient, consultation, rx
+
+    def entries(self, rx, quantity):
+        return [{
+            "prescription_id": rx.pk, "medicine_id": self.medicine.pk, "quantity": quantity,
+        }]
+
+    def error_messages(self, response):
+        self.assertEqual(response.status_code, 302)
+        stored = list(get_messages(response.wsgi_request))
+        self.assertTrue(stored, "Expected an error message after a rejected dispense.")
+        self.assertTrue(
+            all(message.level_tag == "error" for message in stored),
+            [(message.level_tag, message.message) for message in stored],
+        )
+        return [message.message for message in stored]
+
+    def test_partial_dispense_then_remaining_completes_prescription(self):
+        batch = self.batch(units=10)
+        _patient, consultation, rx = self.visit("Part", "DC-P1", "DC-V1", 6)
+        first = dispense_prescription(
+            user=self.pharmacist, consultation=consultation,
+            entries=self.entries(rx, 2), request_key=uuid4())
+        first.refresh_from_db()
+        first.bill.refresh_from_db()
+        batch.refresh_from_db()
+        rx.refresh_from_db()
+        self.assertEqual(first.status, PharmacyIssue.Status.DISPENSED)
+        self.assertIsNotNone(first.dispensed_at)
+        self.assertEqual(first.bill.source, PatientBill.Source.PHARMACY)
+        self.assertEqual(first.bill.status, PatientBill.Status.PENDING)
+        self.assertEqual(first.bill.amount, Decimal("12.00"))
+        self.assertEqual(first.bill.amount_due, Decimal("12.00"))
+        self.assertEqual((batch.on_hand, batch.reserved), (8, 0))
+        self.assertEqual((rx.dispensed_quantity, rx.reserved_quantity), (2, 0))
+        self.assertEqual(rx.dispense_status, "partial")
+        movement = StockMovement.objects.get(kind="issue")
+        self.assertEqual(movement.quantity, -2)
+        self.assertEqual(movement.issue_id, first.pk)
+
+        second = dispense_prescription(
+            user=self.pharmacist, consultation=consultation,
+            entries=self.entries(rx, 4), request_key=uuid4())
+        second.refresh_from_db()
+        second.bill.refresh_from_db()
+        batch.refresh_from_db()
+        rx.refresh_from_db()
+        self.assertNotEqual(second.pk, first.pk)
+        self.assertEqual(second.status, PharmacyIssue.Status.DISPENSED)
+        self.assertIsNotNone(second.dispensed_at)
+        self.assertEqual(second.bill.status, PatientBill.Status.PENDING)
+        self.assertEqual(second.bill.amount_due, Decimal("24.00"))
+        self.assertEqual((batch.on_hand, batch.reserved), (4, 0))
+        self.assertEqual((rx.dispensed_quantity, rx.reserved_quantity), (6, 0))
+        self.assertEqual(rx.dispense_status, "dispensed")
+        self.assertEqual(PharmacyIssue.objects.count(), 2)
+        self.assertEqual(PatientBill.objects.filter(source=PatientBill.Source.PHARMACY).count(), 2)
+
+    def test_invalid_and_over_limit_entries_roll_back_without_writes(self):
+        batch = self.batch(units=10)
+        _patient, consultation, rx = self.visit("Bound", "DC-P2", "DC-V2", 4)
+        second_rx = PrescriptionItem.objects.create(
+            consultation=consultation, medicine=self.medicine,
+            medicine_name=self.medicine.name, prescribed_quantity=2,
+            released_at=timezone.now())
+        bad_entries = [
+            [],
+            [{"prescription_id": rx.pk, "medicine_id": self.medicine.pk, "quantity": 0}],
+            [{"prescription_id": rx.pk, "medicine_id": self.medicine.pk, "quantity": -1}],
+            [{"prescription_id": rx.pk, "medicine_id": self.medicine.pk, "quantity": "abc"}],
+            [{"prescription_id": rx.pk, "medicine_id": self.medicine.pk, "quantity": 5}],
+            [{"prescription_id": 999999, "medicine_id": self.medicine.pk, "quantity": 1}],
+            # The first entry is valid, the second exceeds its balance: the whole
+            # one-step dispense must roll back (no partial reserve, issue or bill).
+            [
+                {"prescription_id": rx.pk, "medicine_id": self.medicine.pk, "quantity": 2},
+                {"prescription_id": second_rx.pk, "medicine_id": self.medicine.pk, "quantity": 3},
+            ],
+        ]
+        for entries in bad_entries:
+            with self.subTest(entries=entries), self.assertRaises(ValidationError):
+                dispense_prescription(
+                    user=self.pharmacist, consultation=consultation,
+                    entries=entries, request_key=uuid4())
+            self.assertFalse(PharmacyIssue.objects.exists())
+            self.assertFalse(PatientBill.objects.exists())
+            batch.refresh_from_db()
+            rx.refresh_from_db()
+            second_rx.refresh_from_db()
+            self.assertEqual((batch.on_hand, batch.reserved), (10, 0))
+            self.assertEqual(
+                (rx.dispensed_quantity, rx.reserved_quantity, rx.dispense_status),
+                (0, 0, "ordered"),
+            )
+            self.assertEqual((second_rx.dispensed_quantity, second_rx.reserved_quantity), (0, 0))
+        self.assertFalse(StockMovement.objects.filter(kind="issue").exists())
+
+    def test_dispense_is_idempotent_for_same_request_key(self):
+        batch = self.batch(units=10)
+        _patient, consultation, rx = self.visit("Idem", "DC-P3", "DC-V3", 4)
+        key = uuid4()
+        first = dispense_prescription(
+            user=self.pharmacist, consultation=consultation,
+            entries=self.entries(rx, 2), request_key=key)
+        second = dispense_prescription(
+            user=self.pharmacist, consultation=consultation,
+            entries=self.entries(rx, 2), request_key=key)
+        self.assertEqual(first.pk, second.pk)
+        second.refresh_from_db()
+        batch.refresh_from_db()
+        rx.refresh_from_db()
+        self.assertEqual(second.status, PharmacyIssue.Status.DISPENSED)
+        self.assertIsNotNone(second.dispensed_at)
+        self.assertEqual(PharmacyIssue.objects.count(), 1)
+        self.assertEqual(PatientBill.objects.filter(source="pharmacy").count(), 1)
+        self.assertEqual((batch.on_hand, batch.reserved), (8, 0))
+        self.assertEqual((rx.dispensed_quantity, rx.reserved_quantity), (2, 0))
+        self.assertEqual(rx.dispense_status, "partial")
+        self.assertEqual(StockMovement.objects.filter(kind="issue").count(), 1)
+
+    def test_dashboard_queue_search_and_preparations_reflect_stock(self):
+        self.batch(number="DC-QMAIN", units=20)
+        low_medicine = Medicine.objects.create(name="DispenseCommand Low Rx", pack_size=10)
+        empty_medicine = Medicine.objects.create(name="DispenseCommand Empty Rx", pack_size=10)
+        receive_stock(
+            user=self.pharmacist, medicine=low_medicine, batch_number="DC-QLOW",
+            expiry_date=timezone.localdate() + timedelta(days=180), supplier="Acme Pharma",
+            invoice_reference="INV-DC-LOW", purchase_cost=Decimal("4.00"),
+            selling_price=Decimal("6.00"), quantity_units=2, request_key=uuid4())
+
+        full_patient, full_consultation, full_rx = self.visit("Full", "DC-FULL", "DC-VFULL", 2)
+        dispense_prescription(
+            user=self.pharmacist, consultation=full_consultation,
+            entries=[{"prescription_id": full_rx.pk, "medicine_id": self.medicine.pk, "quantity": 2}],
+            request_key=uuid4())
+
+        part_patient, part_consultation, part_rx = self.visit("Part", "DC-PART", "DC-VPART", 6)
+        first_bill_issue = dispense_prescription(
+            user=self.pharmacist, consultation=part_consultation,
+            entries=self.entries(part_rx, 1), request_key=uuid4())
+        second_bill_issue = dispense_prescription(
+            user=self.pharmacist, consultation=part_consultation,
+            entries=self.entries(part_rx, 2), request_key=uuid4())
+        PatientBill.objects.create(
+            patient=part_patient, source="registration", description="Other outstanding bill", amount=25)
+
+        solo_patient, solo_consultation, solo_rx = self.visit("Solo", "DC-SOLO", "DC-VSOLO", 3)
+        low_rx = PrescriptionItem.objects.create(
+            consultation=solo_consultation, medicine=low_medicine,
+            medicine_name=low_medicine.name, prescribed_quantity=5, released_at=timezone.now())
+        empty_rx = PrescriptionItem.objects.create(
+            consultation=solo_consultation, medicine=empty_medicine,
+            medicine_name=empty_medicine.name, prescribed_quantity=2, released_at=timezone.now())
+
+        self.client.force_login(self.pharmacist)
+        page = self.client.get(reverse("pharmacy_dashboard"))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Dispense medicines")
+        self.assertNotContains(page, "Dispense paid medicines")
+        self.assertNotContains(page, "Prepare &amp; mark ready")
+        self.assertNotContains(page, "Dispense &amp; hand over")
+        self.assertNotContains(page, 'name="dstate"')
+        command = page.context["dispense_command"]
+        self.assertEqual(command["counts"], {"all": 2})
+        self.assertEqual(command["query"], "")
+        group_by_patient = {group["patient"].pk: group for group in command["groups"]}
+        self.assertEqual(set(group_by_patient), {part_patient.pk, solo_patient.pk})
+        self.assertNotIn(full_patient.pk, group_by_patient)
+        part_group = group_by_patient[part_patient.pk]
+        self.assertEqual(part_group["doctor"], self.doctor)
+        self.assertIn("DC-VPART", part_group["visit_tokens"])
+        self.assertIsNotNone(part_group["last_seen"])
+        self.assertEqual((part_group["item_count"], part_group["visit_count"]), (1, 1))
+        solo_group = group_by_patient[solo_patient.pk]
+        self.assertEqual(solo_group["doctor"], self.doctor)
+        self.assertIn("DC-VSOLO", solo_group["visit_tokens"])
+        self.assertEqual((solo_group["item_count"], solo_group["visit_count"]), (3, 1))
+        self.assertIn(command["active"]["patient"].pk, {part_patient.pk, solo_patient.pk})
+
+        solo_page = self.client.get(reverse("pharmacy_dashboard"), {"patient": solo_patient.pk})
+        self.assertEqual(solo_page.status_code, 200)
+        self.assertContains(solo_page, f'name="quantity_{solo_rx.pk}"')
+        solo_active = solo_page.context["dispense_command"]["active"]
+        self.assertEqual(solo_active["patient"].pk, solo_patient.pk)
+        self.assertEqual(solo_active["doctor"], self.doctor)
+        self.assertIn("DC-VSOLO", solo_active["visit_tokens"])
+        self.assertEqual(len(solo_active["preparations"]), 1)
+        prep = solo_active["preparations"][0]
+        self.assertEqual(prep["consultation"].pk, solo_consultation.pk)
+        self.assertIs(prep["can_dispense"], True)
+        self.assertIsNotNone(prep["request_key"])
+        rows = {row.pk: row for row in prep["rows"]}
+        self.assertEqual(set(rows), {solo_rx.pk, low_rx.pk, empty_rx.pk})
+        self.assertEqual(rows[solo_rx.pk].dispense_limit, 3)
+        self.assertTrue(rows[solo_rx.pk].can_dispense_row)
+        self.assertEqual(rows[solo_rx.pk].prepare_limit, 3)
+        self.assertTrue(rows[solo_rx.pk].can_prepare_row)
+        self.assertEqual(rows[low_rx.pk].dispense_limit, 2)
+        self.assertTrue(rows[low_rx.pk].can_dispense_row)
+        self.assertEqual(rows[empty_rx.pk].dispense_limit, 0)
+        self.assertFalse(rows[empty_rx.pk].can_dispense_row)
+        self.assertEqual(rows[empty_rx.pk].prepare_limit, 0)
+        self.assertFalse(rows[empty_rx.pk].can_prepare_row)
+
+        part_page = self.client.get(reverse("pharmacy_dashboard"), {"patient": part_patient.pk})
+        part_active = part_page.context["dispense_command"]["active"]
+        self.assertEqual(part_active["patient"].pk, part_patient.pk)
+        self.assertEqual(len(part_active["preparations"]), 1)
+        part_prep = part_active["preparations"][0]
+        self.assertTrue(part_prep["can_dispense"])
+        self.assertEqual(len(part_prep["rows"]), 1)
+        part_row = part_prep["rows"][0]
+        self.assertEqual(part_row.pk, part_rx.pk)
+        self.assertEqual(part_row.dispense_limit, 3)
+        self.assertTrue(part_row.can_dispense_row)
+        self.assertEqual(part_active["pending_pharmacy_count"], 2)
+        self.assertEqual(part_active["pending_pharmacy_total"], Decimal("18.00"))
+        self.assertEqual(
+            [bill.pk for bill in part_active["pending_pharmacy_bills"]],
+            [second_bill_issue.bill_id, first_bill_issue.bill_id],
+        )
+        self.assertEqual(part_active["other_dues_count"], 1)
+        self.assertEqual(part_active["other_dues_total"], Decimal("25.00"))
+
+        searched = self.client.get(reverse("pharmacy_dashboard"), {"dq": "Solo"})
+        searched_command = searched.context["dispense_command"]
+        self.assertEqual(searched_command["query"], "Solo")
+        self.assertEqual(searched_command["counts"], {"all": 1})
+        self.assertEqual([g["patient"].pk for g in searched_command["groups"]], [solo_patient.pk])
+        searched_prep = searched_command["active"]["preparations"][0]
+        self.assertContains(searched, 'name="action" value="dispense"')
+        self.assertContains(searched, f'name="patient" value="{solo_patient.pk}"')
+        self.assertContains(searched, f'name="consultation" value="{solo_consultation.pk}"')
+        self.assertContains(searched, f'name="request_key" value="{searched_prep["request_key"]}"')
+        self.assertContains(searched, 'name="dq" value="Solo"')
+        self.assertContains(searched, f'name="quantity_{solo_rx.pk}"')
+
+        by_token = self.client.get(reverse("pharmacy_dashboard"), {"dq": "DC-VPART"})
+        token_command = by_token.context["dispense_command"]
+        self.assertEqual([g["patient"].pk for g in token_command["groups"]], [part_patient.pk])
+        self.assertEqual(token_command["active"]["patient"].pk, part_patient.pk)
+
+        fallback = self.client.get(reverse("pharmacy_dashboard"), {"patient": full_patient.pk})
+        fallback_command = fallback.context["dispense_command"]
+        self.assertEqual(
+            fallback_command["active"]["patient"].pk,
+            fallback_command["groups"][0]["patient"].pk,
+        )
+
+        empty = self.client.get(reverse("pharmacy_dashboard"), {"dq": "NoSuchPatient"})
+        empty_command = empty.context["dispense_command"]
+        self.assertEqual(empty_command["groups"], [])
+        self.assertEqual(empty_command["counts"], {"all": 0})
+        self.assertIsNone(empty_command["active"])
+
+    def test_dashboard_dispense_flow_and_cashier_collects_pending_bill(self):
+        batch = self.batch(units=10)
+        patient, consultation, rx = self.visit("Flow", "DC-PF", "DC-VF", 5)
+        self.client.force_login(self.pharmacist)
+        key = uuid4()
+        posted = self.client.post(reverse("pharmacy_dispense"), {
+            "action": "dispense",
+            "patient": patient.pk,
+            "consultation": consultation.pk,
+            "request_key": str(key),
+            "dq": "Flow",
+            f"dispense_{rx.pk}": str(rx.pk),
+            f"quantity_{rx.pk}": "5",
+        })
+        self.assertEqual(posted.status_code, 302)
+        parsed = urlparse(posted.url)
+        self.assertEqual(parsed.path, reverse("pharmacy_dashboard"))
+        params = parse_qs(parsed.query)
+        self.assertEqual(params.get("patient"), [str(patient.pk)])
+        self.assertEqual(params.get("dq"), ["Flow"])
+        self.assertNotIn("dstate", params)
+        stored = [message.message for message in get_messages(posted.wsgi_request)]
+        self.assertTrue(
+            any(
+                "dispens" in message.lower()
+                and "billing counter" in message.lower()
+                and "30.00" in message
+                for message in stored
+            ),
+            stored,
+        )
+        issue = PharmacyIssue.objects.get()
+        self.assertEqual(issue.request_key, key)
+        self.assertEqual((issue.created_by, issue.dispensed_by), (self.pharmacist, self.pharmacist))
+        bill = issue.bill
+        bill.refresh_from_db()
+        self.assertEqual(issue.status, PharmacyIssue.Status.DISPENSED)
+        self.assertIsNotNone(issue.dispensed_at)
+        self.assertEqual(bill.source, PatientBill.Source.PHARMACY)
+        self.assertEqual(bill.status, PatientBill.Status.PENDING)
+        self.assertEqual(bill.amount, Decimal("30.00"))
+        self.assertEqual(bill.amount_due, Decimal("30.00"))
+        batch.refresh_from_db()
+        rx.refresh_from_db()
+        self.assertEqual((batch.on_hand, batch.reserved), (5, 0))
+        self.assertEqual((rx.dispensed_quantity, rx.reserved_quantity), (5, 0))
+        self.assertEqual(rx.dispense_status, "dispensed")
+
+        set_bill_status(user=self.cashier, bill=bill, next_status="paid")
+        bill.refresh_from_db()
+        self.assertEqual(bill.status, PatientBill.Status.PAID)
+        self.assertEqual(bill.paid_by, self.cashier)
+
+        dash = self.client.get(reverse("pharmacy_dashboard"))
+        self.assertEqual(dash.status_code, 200)
+        command = dash.context["dispense_command"]
+        self.assertEqual(command["counts"], {"all": 0})
+        self.assertEqual(command["groups"], [])
+        self.assertIsNone(command["active"])
+
+    def test_dispense_post_accepts_explicit_medicine_field(self):
+        batch = self.batch(number="DC-MED", units=5)
+        patient, consultation, rx = self.visit("Med", "DC-PM", "DC-VM", 2)
+        self.client.force_login(self.pharmacist)
+        response = self.client.post(reverse("pharmacy_dispense"), {
+            "action": "dispense",
+            "patient": patient.pk,
+            "consultation": consultation.pk,
+            "request_key": str(uuid4()),
+            f"dispense_{rx.pk}": str(rx.pk),
+            f"quantity_{rx.pk}": "2",
+            f"medicine_{rx.pk}": str(self.medicine.pk),
+        })
+        self.assertEqual(response.status_code, 302)
+        issue = PharmacyIssue.objects.get()
+        issue.bill.refresh_from_db()
+        self.assertEqual(issue.status, PharmacyIssue.Status.DISPENSED)
+        self.assertEqual(issue.bill.status, PatientBill.Status.PENDING)
+        self.assertEqual(issue.bill.amount_due, Decimal("12.00"))
+        batch.refresh_from_db()
+        rx.refresh_from_db()
+        self.assertEqual((batch.on_hand, batch.reserved), (3, 0))
+        self.assertEqual((rx.dispensed_quantity, rx.reserved_quantity), (2, 0))
+        self.assertEqual(rx.dispense_status, "dispensed")
+
+    def test_dispense_post_rejects_invalid_or_zero_selection_without_writes(self):
+        batch = self.batch(units=10)
+        patient, consultation, rx = self.visit("Invalid", "DC-PI", "DC-VI", 3)
+        self.client.force_login(self.pharmacist)
+        base = {
+            "action": "dispense",
+            "patient": patient.pk,
+            "consultation": consultation.pk,
+            **{f"dispense_{rx.pk}": str(rx.pk)},
+        }
+        invalid_posts = [
+            {**base, "action": "prepare", "request_key": str(uuid4()), f"quantity_{rx.pk}": "1"},
+            {**base, "consultation": "not-a-number", "request_key": str(uuid4()),
+             f"quantity_{rx.pk}": "1"},
+            {**base, "consultation": "", "request_key": str(uuid4()), f"quantity_{rx.pk}": "1"},
+            {**base, "request_key": str(uuid4()), f"quantity_{rx.pk}": "0"},
+            {**base, "request_key": str(uuid4()), f"quantity_{rx.pk}": ""},
+            {**base, "request_key": str(uuid4()), f"quantity_{rx.pk}": "-1"},
+            {**base, "request_key": str(uuid4()), f"quantity_{rx.pk}": "4"},
+            {**base, "request_key": str(uuid4()), f"quantity_{rx.pk}": "1",
+             f"medicine_{rx.pk}": "999999"},
+            {**base, "request_key": str(uuid4())},
+            # Untick­ed rows are never dispensed, even with a quantity present.
+            {"action": "dispense", "patient": patient.pk, "consultation": consultation.pk,
+             "request_key": str(uuid4()), f"quantity_{rx.pk}": "1"},
+        ]
+        for data in invalid_posts:
+            with self.subTest(data=data):
+                response = self.client.post(reverse("pharmacy_dispense"), data)
+                self.error_messages(response)
+                self.assertFalse(PharmacyIssue.objects.exists())
+                self.assertFalse(PatientBill.objects.exists())
+                batch.refresh_from_db()
+                rx.refresh_from_db()
+                self.assertEqual((batch.on_hand, batch.reserved), (10, 0))
+                self.assertEqual(
+                    (rx.dispensed_quantity, rx.reserved_quantity, rx.dispense_status),
+                    (0, 0, "ordered"),
+                )
+
+    def test_dashboard_shows_clear_pharmacist_regimen_details(self):
+        strength_medicine = Medicine.objects.create(
+            name="Paracetamol 500 mg Tablet", strength="500 mg", pack_size=10)
+        self.batch(number="DC-RX", units=20, medicine=strength_medicine)
+        patient = Patient.objects.create(first_name="Regimen", last_name="Detail", uhid="DC-RX1")
+        consultation = ConsultationSession.objects.create(
+            patient=patient, doctor=self.doctor, visit_token="DC-VRX", status="in_progress")
+        rx = PrescriptionItem.objects.create(
+            consultation=consultation, medicine=strength_medicine,
+            medicine_name=strength_medicine.name, prescribed_quantity=6,
+            dose="1 tablet", route="Oral", frequency="TDS", duration="5 days",
+            instructions="After food", released_at=timezone.now())
+
+        self.client.force_login(self.pharmacist)
+        page = self.client.get(reverse("pharmacy_dashboard"))
+        self.assertEqual(page.status_code, 200)
+        # Compact regimen line: strength is already in the name, so it is not
+        # repeated; dose, short schedule, duration and food timing stay visible.
+        self.assertContains(page, "Paracetamol 500 mg Tablet")
+        self.assertContains(page, "1 tablet")
+        self.assertContains(page, "three times a day")
+        self.assertContains(page, "for 5 days")
+        self.assertContains(page, "after food")
+        self.assertNotContains(page, "ph-rx-chip")
+        self.assertNotContains(page, "Manual catalogue picker shown below")
+        self.assertContains(page, "pd-patient-avatar")
+        self.assertContains(page, "pd-patient-strip")
+        self.assertNotContains(page, "Food / timing")
+        self.assertNotContains(page, "pd-rx-facts")
+        self.assertNotContains(page, "bc-patient-bar")
+        # Tick-to-dispense: each medicine has a tick, ticked rows mirror into
+        # the right-hand list, and one sticky Complete button submits.
+        self.assertContains(page, f'name="dispense_{rx.pk}"')
+        self.assertContains(page, f'data-pd-card="{rx.pk}"')
+        self.assertContains(page, "To dispense")
+        self.assertContains(page, "Complete dispensing")
+        self.assertContains(page, "Nothing ticked yet")
+        self.assertNotContains(page, "Billing &amp; today")
+        self.assertNotContains(page, "Dispense &amp; bill")
+        self.assertNotContains(page, "Not billed yet")
+        row = page.context["dispense_command"]["active"]["preparations"][0]["rows"][0]
+        self.assertEqual(row.pk, rx.pk)
+        self.assertEqual(row.strength_display, "500 mg")
+        self.assertEqual(row.frequency_display, "TDS · Three times a day")
+        self.assertEqual(row.food_timing, "After food")
+        # Compact helpers: no duplicated strength/dose labels in dense rows.
+        self.assertEqual(row.strength_compact, "")  # already in the name
+        self.assertEqual(row.dose_display, "1 tablet")
+        self.assertEqual(row.frequency_compact, "TDS · 3×/day")
+        self.assertEqual(row.frequency_words, "three times a day")
+        self.assertEqual(row.search_hints, ["Paracetamol", "500 mg"])
+        self.assertEqual(row.instructions_display, "")  # just restates timing
+
+        # Strength falls back to the medicine name snapshot when the catalogue field is blank.
+        name_only = PrescriptionItem(medicine_name="Azithromycin 500 mg Tablet", dose="500 mg")
+        self.assertEqual(name_only.strength_display, "500 mg")
+        self.assertEqual(name_only.frequency_display, "OD · Once daily")  # model default OD
+        self.assertEqual(name_only.duration, "5 days")
+        self.assertEqual(name_only.dose_display, "")  # dose repeats the strength
+        self.assertEqual(name_only.strength_compact, "")
+        self.assertEqual(name_only.frequency_compact, "OD · 1×/day")
+
+        # A dose that differs from the strength stays visible (safety check), and
+        # a catalogue strength missing from the name is shown compactly.
+        different = PrescriptionItem(
+            medicine_name="Paracetamol 250 mg Tablet", dose="500 mg", frequency="BD")
+        self.assertEqual(different.dose_display, "500 mg")
+        self.assertEqual(different.frequency_compact, "BD · 2×/day")
+        plain_medicine = Medicine.objects.create(
+            name="Plain Paracetamol", strength="500 mg", pack_size=1)
+        plain = PrescriptionItem(
+            medicine_name="Plain Paracetamol", medicine=plain_medicine, dose="1 tablet")
+        self.assertEqual(plain.strength_compact, "500 mg")
+        self.assertEqual(
+            PrescriptionItem(instructions="For fever and body ache").instructions_display,
+            "For fever and body ache")
+
+        # A medicine with no catalogue match cannot be ticked/dispensed.
+        nomatch_patient = Patient.objects.create(first_name="Nomatch", last_name="Detail", uhid="DC-RX2")
+        nomatch_consultation = ConsultationSession.objects.create(
+            patient=nomatch_patient, doctor=self.doctor, visit_token="DC-VRX2", status="in_progress")
+        nomatch_rx = PrescriptionItem.objects.create(
+            consultation=nomatch_consultation, medicine_name="Uncatalogued Syrup 100 ml",
+            prescribed_quantity=2, dose="5 ml", route="Oral", frequency="BD",
+            duration="3 days", instructions="After food", released_at=timezone.now())
+        nomatch_page = self.client.get(reverse("pharmacy_dashboard"), {"patient": nomatch_patient.pk})
+        nomatch_row = nomatch_page.context["dispense_command"]["active"]["preparations"][0]["rows"][0]
+        self.assertEqual(nomatch_row.pk, nomatch_rx.pk)
+        self.assertFalse(nomatch_row.can_dispense_row)
+        self.assertContains(nomatch_page, "Search by generic")
+        self.assertContains(nomatch_page, "Uncatalogued")
+        self.assertContains(nomatch_page, f'data-pd-search="{nomatch_rx.pk}"')
+
+        timing_cases = {
+            "Empty stomach 30 mins before breakfast": "Empty stomach",
+            "Before food": "Before food",
+            "1 hour before food or 2 hours after": "Before food",
+            "After meals": "After food",
+            "With or immediately after main meals": "After food",
+            "With milk": "With food",
+            "At bedtime": "At bedtime",
+            "At night, may cause mild drowsiness": "At bedtime",
+            "For fever and body ache": "As directed",
+            "": "As directed",
+        }
+        for instructions, expected in timing_cases.items():
+            with self.subTest(instructions=instructions):
+                self.assertEqual(
+                    PrescriptionItem(instructions=instructions).food_timing, expected)
+
+    def test_generic_prescription_matches_brand_catalogue_medicine(self):
+        brand = Medicine.objects.create(
+            name="Dolo 650", generic_name="Paracetamol", strength="650 mg", pack_size=10)
+        wrong_strength = Medicine.objects.create(
+            name="Dolo 250", generic_name="Paracetamol", strength="250 mg", pack_size=10)
+        self.batch(number="DC-BRAND", units=20, medicine=brand)
+        self.batch(number="DC-WRONG", units=20, medicine=wrong_strength)
+        patient = Patient.objects.create(first_name="Brand", last_name="Match", uhid="DC-BM1")
+        consultation = ConsultationSession.objects.create(
+            patient=patient, doctor=self.doctor, visit_token="DC-VBM", status="in_progress")
+        rx = PrescriptionItem.objects.create(
+            consultation=consultation, medicine=None,
+            medicine_name="Paracetamol 650 mg Tablet", prescribed_quantity=4,
+            dose="650 mg", route="Oral", frequency="TDS", duration="5 days",
+            instructions="After food", released_at=timezone.now())
+
+        self.client.force_login(self.pharmacist)
+        page = self.client.get(reverse("pharmacy_dashboard"), {"patient": patient.pk})
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Dolo 650")
+        row = page.context["dispense_command"]["active"]["preparations"][0]["rows"][0]
+        self.assertEqual(row.pk, rx.pk)
+        self.assertEqual([m.pk for m in row.matches], [brand.pk])
+        self.assertTrue(row.can_dispense_row)
+
+        # A different strength of the same generic must never be substituted.
+        with self.assertRaises(ValidationError):
+            dispense_prescription(
+                user=self.pharmacist, consultation=consultation,
+                entries=[{"prescription_id": rx.pk, "medicine_id": wrong_strength.pk, "quantity": 1}],
+                request_key=uuid4())
+        self.assertFalse(PharmacyIssue.objects.exists())
+
+        posted = self.client.post(reverse("pharmacy_dispense"), {
+            "action": "dispense", "patient": patient.pk, "consultation": consultation.pk,
+            "request_key": str(uuid4()), f"dispense_{rx.pk}": str(rx.pk),
+            f"quantity_{rx.pk}": "4", f"medicine_{rx.pk}": str(brand.pk),
+        })
+        self.assertEqual(posted.status_code, 302)
+        issue = PharmacyIssue.objects.get()
+        self.assertEqual(issue.status, PharmacyIssue.Status.DISPENSED)
+        self.assertEqual(issue.lines.get().medicine_name, "Dolo 650")
+        rx.refresh_from_db()
+        self.assertEqual(rx.medicine_id, brand.pk)
+        self.assertEqual(rx.dispensed_quantity, 4)
+
+    def test_catalogue_search_endpoint_matches_generic_and_related_names(self):
+        brand = Medicine.objects.create(
+            name="Dolo 650", generic_name="Paracetamol", strength="650 mg", pack_size=10)
+        self.batch(number="DC-SEARCH", units=12, medicine=brand)
+        self.client.force_login(self.pharmacist)
+        for query in ("para 650", "dolo", "paracetamol"):
+            with self.subTest(query=query):
+                response = self.client.get(reverse("pharmacy_catalogue_search"), {"q": query})
+                self.assertEqual(response.status_code, 200)
+                medicines = response.json()["medicines"]
+                self.assertEqual([m["id"] for m in medicines], [brand.pk])
+                self.assertEqual(medicines[0]["usable"], 12)
+        scored = self.client.get(reverse("pharmacy_catalogue_search"), {
+            "q": "para", "rx_name": "Paracetamol 650 mg Tablet", "rx_dose": "650 mg",
+        }).json()["medicines"]
+        self.assertEqual(scored[0]["match_label"], "Same generic + strength")
+        by_generic = self.client.get(reverse("pharmacy_catalogue_search"), {"q": "paracetamol"}).json()["medicines"]
+        self.assertEqual(by_generic[0]["id"], brand.pk)
+        self.assertEqual(by_generic[0]["generic"], "Paracetamol")
+        self.assertGreaterEqual(by_generic[0]["generic_rank"], 1)
+        wrong = self.client.get(reverse("pharmacy_catalogue_search"), {
+            "q": "dolo", "rx_name": "Paracetamol 500 mg Tablet", "rx_dose": "500 mg",
+        }).json()["medicines"]
+        self.assertEqual(wrong[0]["match_label"], "Different strength")
+        self.assertEqual(wrong[0]["score"], 0)
+        response = self.client.get(reverse("pharmacy_catalogue_search"), {"q": "zzzz"})
+        self.assertEqual(response.json()["medicines"], [])
+        self.client.force_login(self.doctor)
+        self.assertEqual(
+            self.client.get(reverse("pharmacy_catalogue_search"), {"q": "dolo"}).status_code, 403)
+
+    def test_dispense_endpoint_requires_pharmacy_access(self):
+        batch = self.batch(units=5)
+        patient, consultation, rx = self.visit("Gate", "DC-PG", "DC-VG", 2)
+        self.client.force_login(self.doctor)
+        response = self.client.post(reverse("pharmacy_dispense"), {
+            "action": "dispense", "patient": patient.pk, "consultation": consultation.pk,
+            "request_key": str(uuid4()), f"dispense_{rx.pk}": str(rx.pk), f"quantity_{rx.pk}": "2",
+        })
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(PharmacyIssue.objects.exists())
+        self.assertFalse(PatientBill.objects.exists())
+        batch.refresh_from_db()
+        rx.refresh_from_db()
+        self.assertEqual((batch.on_hand, batch.reserved), (5, 0))
+        self.assertEqual(
+            (rx.dispensed_quantity, rx.reserved_quantity, rx.dispense_status),
+            (0, 0, "ordered"),
+        )

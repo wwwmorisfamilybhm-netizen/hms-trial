@@ -1367,6 +1367,29 @@ body.dc-page .container {
 .dc-charge-custom.is-active { border-color: var(--dc-primary-strong); box-shadow: 0 0 0 2px var(--dc-primary-soft); }
 .dc-charge-percent { width: 65px; padding: 4px; border: 0; outline: 0; color: var(--dc-ink); font: inherit; text-align: right; }
 .dc-charge-current { margin: 10px 0 0; }
+
+/* Charge rate card inside the right rail: flatten the inner block so it
+   reads as part of the rail card rather than a nested card. */
+.dc-charge-rate-card .dc-charge-control {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.dc-charge-rate-card .dc-charge-heading {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.dc-charge-rate-card .dc-charge-heading strong { display: block; font-size: 12px; color: #1b1c26; }
+.dc-charge-rate-card .dc-charge-heading span { font-size: 11.5px; line-height: 1.45; }
+.dc-charge-rate-card .dc-charge-control + .dc-charge-control { margin-top: 14px; padding-top: 14px; border-top: 1px solid #ece9fb; }
+.dc-charge-rate-card .dc-charge-options { gap: 6px; }
+.dc-charge-rate-card .dc-charge-option { min-width: 0; flex: 1 1 auto; padding: 7px 8px; text-align: center; }
+.dc-charge-rate-card .dc-charge-custom { flex: 1 1 100%; justify-content: space-between; }
+.dc-charge-rate-card .dc-charge-percent { width: 70px; }
+.dc-charge-rate-card .dc-charge-current { margin-top: 9px; font-size: 11px; }
 .dc-page .dc-subhead { margin-top: 26px; padding-top: 22px; border-top: 1px solid #f0eff6; }
 .dc-subgroup { margin-top: 18px; }
 .dc-subgroup-title {
@@ -1661,22 +1684,14 @@ body.dc-page .container {
 
 /* ───────────────────── Prescription ───────────────────── */
 .dc-page .dc-rx-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  gap: 18px;
+  align-items: start;
 }
 .dc-page .dc-rx-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.dc-page .dc-formulary { display: flex; flex-direction: column; gap: 12px; min-width: 0; position: static; }
-@media (min-width: 1680px) {
-  .dc-page .dc-rx-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 340px;
-    gap: 18px;
-    align-items: start;
-  }
-  .dc-page .dc-formulary { position: sticky; top: 100px; }
-  .dc-page .dc-drug-list { grid-template-columns: 1fr; }
-}
+.dc-page .dc-formulary { display: flex; flex-direction: column; gap: 12px; min-width: 0; position: sticky; top: 100px; }
+.dc-page .dc-drug-list { grid-template-columns: 1fr; }
 .dc-page .dc-rx-table th { background: #faf9ff; border-bottom-color: #ece9fb; color: #787886; white-space: normal; }
 .dc-page .dc-rx-table td { border-bottom-color: #f3f1fb; }
 .dc-page .dc-rx-table input, .dc-page .dc-rx-table select {
@@ -1715,7 +1730,7 @@ body.dc-page .container {
 }
 .dc-page .dc-cat-pill:hover { border-color: #c4b5fd; color: #6352b5; }
 .dc-page .dc-cat-pill.active { background: #f0eefb; border-color: #ddd6fe; color: #6352b5; }
-.dc-page .dc-drug-list { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); max-height: 360px; }
+.dc-page .dc-drug-list { grid-template-columns: 1fr; max-height: 360px; }
 .dc-page .dc-drug-row { padding: 9px 10px; border: 1px solid #ece9fb; border-radius: 12px; background: #fbfbfd; }
 .dc-page .dc-drug-info strong { color: #1b1c26; }
 .dc-page .dc-drug-info span { color: #787886; }
@@ -1771,28 +1786,28 @@ body.dc-page .container {
 .dc-progress-card {
   position: relative;
   overflow: hidden;
-  padding: 20px 22px;
-  border-radius: 28px;
-  background: linear-gradient(135deg, #9b87f8 0%, #7660ea 100%);
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(135deg, #8b74f7 0%, #6850e4 100%);
   color: #ffffff;
-  box-shadow: 0 20px 46px -28px rgba(99, 82, 181, 0.8);
+  box-shadow: 0 10px 24px -16px rgba(99, 82, 181, 0.75);
 }
 .dc-progress-card::before {
   content: "";
   position: absolute;
-  width: 220px;
-  height: 220px;
-  right: -90px;
-  top: -120px;
+  width: 110px;
+  height: 110px;
+  right: -45px;
+  top: -55px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(212, 241, 80, 0.28), transparent 68%);
+  background: radial-gradient(circle, rgba(212, 241, 80, 0.24), transparent 70%);
   pointer-events: none;
 }
-.dc-progress-label { position: relative; font-size: 10.5px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; opacity: 0.8; }
-.dc-progress-value { position: relative; margin: 6px 0 2px; font-size: 42px; font-weight: 800; letter-spacing: -2px; line-height: 1; }
-.dc-progress-band { position: relative; font-size: 15px; font-weight: 800; }
-.dc-progress-guidance { position: relative; margin-top: 8px; font-size: 12px; line-height: 1.45; opacity: 0.85; }
-.dc-progress-bar { position: relative; height: 6px; margin-top: 12px; border-radius: 99px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
+.dc-progress-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dc-progress-label { font-size: 9.5px; font-weight: 800; letter-spacing: 0.7px; text-transform: uppercase; opacity: 0.85; }
+.dc-progress-value { font-size: 28px; font-weight: 850; font-variant-numeric: tabular-nums; letter-spacing: -0.8px; line-height: 1; color: #ffffff; text-shadow: 0 2px 8px rgba(32, 18, 86, 0.25); flex-shrink: 0; }
+.dc-progress-bar { position: relative; height: 5px; margin-top: 9px; border-radius: 99px; background: rgba(255, 255, 255, 0.22); overflow: hidden; }
 .dc-progress-bar span { display: block; height: 100%; border-radius: 99px; background: #d4f150; transition: width 0.35s ease; }
 
 .dc-page .dc-checklist { gap: 6px; }
@@ -1866,11 +1881,10 @@ body.dc-page .container {
 @keyframes dcToastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 /* ───────────────────── Responsive ───────────────────── */
-@media (max-width: 1150px) {
-  .dc-page .dc-rail { position: static; }
-  .dc-page .dc-formulary { position: static; }
-}
 @media (max-width: 900px) {
+  .dc-page .dc-rail { position: static; }
+  .dc-page .dc-rx-layout { grid-template-columns: 1fr; }
+  .dc-page .dc-formulary { position: static; }
   .dc-page .dc-order-layout { grid-template-columns: 1fr; }
   .dc-page .dc-vitals-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dc-page .dc-assessment-grid { grid-template-columns: 1fr; }

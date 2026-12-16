@@ -27,7 +27,7 @@
     <th>Medicine</th><th>Instructions</th><th>Batch / expiry</th><th>Quantity</th><th>Unit price</th><th>Total</th>
   </tr></thead><tbody>{% for line in lines %}
     <tr><td>{% include "core/pharmacy_thumbnail.html" with medicine=line.medicine %}<strong>{{ line.medicine_name }}</strong></td>
-      <td>{{ line.prescription.dose }} · {{ line.prescription.route }} · {{ line.prescription.frequency }} · {{ line.prescription.duration }}<br>{{ line.prescription.instructions }}</td>
+      <td>{% include "core/_pharmacy_regimen.html" with rx=line.prescription %}</td>
       <td>{% for allocation in line.allocations.all %}<a href="{% url 'pharmacy_batch_detail' allocation.batch_id %}">{{ allocation.batch.batch_number }}</a> · {{ allocation.batch.expiry_date|date:'d M Y' }} · {{ allocation.quantity }} units<br>{% endfor %}</td>
       <td>{{ line.quantity }} {{ line.medicine.unit }}</td><td>₹{{ line.unit_price }}</td><td>₹{{ line.total|floatformat:2 }}</td></tr>
   {% endfor %}</tbody></table></div>
